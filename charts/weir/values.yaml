@@ -1,0 +1,40 @@
+# Image built with ko; no secrets in this file.
+image:
+  repository: ko.local/github.com/felix/weir/cmd
+  tag: latest
+  pullPolicy: IfNotPresent
+
+operator:
+  replicaCount: 1
+  resources: {}
+  # Comma-separated SSRF allow-lists for lab feeds
+  ssrfAllowCIDRs: ""
+  ssrfAllowHosts: ""
+
+database:
+  # PGO PostgresCluster — credentials come from the Secret PGO creates:
+  #   $(database.name)-pguser-$(database.user)  (keys: uri, user, password, host, …)
+  enabled: true
+  name: weir
+  user: weir
+  dbName: weir
+  instances: 1
+  postgresVersion: 16
+  storage: 10Gi
+  storageClassName: longhorn
+  # Override if your PGO naming differs; empty = "{name}-pguser-{user}"
+  secretName: ""
+
+migration:
+  enabled: true
+  # post-install: PGO Secret does not exist until the cluster is provisioned
+  image:
+    repository: postgres
+    tag: "16-alpine"
+
+serviceAccount:
+  create: true
+  name: weir-operator
+
+networkPolicy:
+  enabled: true

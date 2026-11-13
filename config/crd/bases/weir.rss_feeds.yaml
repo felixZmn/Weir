@@ -1,0 +1,102 @@
+# Contract: Feed CRD (design artifact for 001-feed-ingestion)
+# metadata.name MUST be derived from normalized URL hash (see data-model.md).
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: feeds.weir.rss
+spec:
+  group: weir.rss
+  scope: Namespaced
+  names:
+    plural: feeds
+    singular: feed
+    kind: Feed
+    shortNames: ["feed"]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: Ready
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Ready")].status
+        - name: Items
+          type: integer
+          jsonPath: .status.itemCount
+        - name: Errors
+          type: integer
+          jsonPath: .status.errorCount
+        - name: LastFetch
+          type: date
+          jsonPath: .status.lastFetchTime
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: ["spec"]
+          properties:
+            spec:
+              type: object
+              required: ["url"]
+              properties:
+                url:
+                  type: string
+                  description: Feed URL to fetch (identity from normalized form)
+                  minLength: 1
+                intervalSeconds:
+                  type: integer
+                  minimum: 60
+                  description: Fetch interval; default 900 when unset
+            status:
+              type: object
+              properties:
+                normalizedURL:
+                  type: string
+                observedGeneration:
+                  type: integer
+                  format: int64
+                lastFetchTime:
+                  type: string
+                  format: date-time
+                lastSuccessTime:
+                  type: string
+                  format: date-time
+                itemCount:
+                  type: integer
+                  format: int64
+                  description: Cumulative stored items for this Feed
+                  minimum: 0
+                errorCount:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                etag:
+                  type: string
+                lastModified:
+                  type: string
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    required: ["type", "status"]
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      observedGeneration:
+                        type: integer
+                        format: int64
+      subresources:
+        status: {}

@@ -1,0 +1,12 @@
+{
+  "version": "https://jsonfeed.org/version/1",
+  "title": "JSON Feed Sample",
+  "items": [
+    {
+      "id": "json-1",
+      "url": "https://example.com/json-1",
+      "title": "Hello JSON",
+      "content_html": "<p>JSON <b>body</b></p>"
+    }
+  ]
+}

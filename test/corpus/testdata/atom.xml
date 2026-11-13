@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom Sample</title>
+  <id>urn:uuid:sample-feed</id>
+  <entry>
+    <title>Hello Atom</title>
+    <id>urn:uuid:atom-1</id>
+    <link href="https://example.com/atom-1"/>
+    <content type="html">&lt;p&gt;Atom body&lt;/p&gt;</content>
+  </entry>
+</feed>

@@ -1,0 +1,26 @@
+{{- if .Values.database.enabled }}
+apiVersion: postgres-operator.crunchydata.com/v1
+kind: PostgresCluster
+metadata:
+  name: {{ .Values.database.name }}
+  annotations:
+    postgres-operator.crunchydata.com/autoCreateUserSchema: "true"
+spec:
+  postgresVersion: {{ .Values.database.postgresVersion }}
+  port: 5432
+  users:
+    - name: {{ .Values.database.user }}
+      databases:
+        - {{ .Values.database.dbName }}
+  instances:
+    - name: instance1
+      replicas: {{ .Values.database.instances }}
+      dataVolumeClaimSpec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.database.storageClassName }}
+        storageClassName: {{ .Values.database.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.database.storage }}
+{{- end }}
