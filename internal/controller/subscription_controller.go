@@ -7,6 +7,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -78,8 +80,16 @@ func (r *SubscriptionReconciler) Reconcile(ctx context.Context, req ctrl.Request
 		}
 	}
 
-	sub.Status.FeedRef = &weirv1a1.ObjectRef{Name: feedName, Namespace: sub.Namespace}
-	if err := r.Status().Update(ctx, &sub); err != nil {
+	desiredRef := &weirv1a1.ObjectRef{Name: feedName, Namespace: sub.Namespace}
+	key := types.NamespacedName{Name: sub.Name, Namespace: sub.Namespace}
+	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &weirv1a1.Subscription{}
+		if err := r.Get(ctx, key, latest); err != nil {
+			return err
+		}
+		latest.Status.FeedRef = desiredRef
+		return r.Status().Update(ctx, latest)
+	}); err != nil {
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{}, nil

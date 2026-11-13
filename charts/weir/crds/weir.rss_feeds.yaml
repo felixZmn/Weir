@@ -77,6 +77,11 @@ spec:
                   type: string
                 lastModified:
                   type: string
+                consecutiveFails:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                  description: Consecutive fetch/parse failures (drives backoff)
                 conditions:
                   type: array
                   items:

@@ -7,9 +7,12 @@ import (
 	"strings"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -112,7 +115,7 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 			Message:            err.Error(),
 			ObservedGeneration: feed.Generation,
 		})
-		if err := r.Status().Update(ctx, &feed); err != nil {
+		if err := r.patchStatus(ctx, &feed); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{RequeueAfter: r.backoff(feed.Status.ConsecutiveFails)}, nil
@@ -135,7 +138,7 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 			Message:            "conditional GET returned 304",
 			ObservedGeneration: feed.Generation,
 		})
-		if err := r.Status().Update(ctx, &feed); err != nil {
+		if err := r.patchStatus(ctx, &feed); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{RequeueAfter: interval}, nil
@@ -154,7 +157,7 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 			Message:            err.Error(),
 			ObservedGeneration: feed.Generation,
 		})
-		if err := r.Status().Update(ctx, &feed); err != nil {
+		if err := r.patchStatus(ctx, &feed); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{RequeueAfter: r.backoff(feed.Status.ConsecutiveFails)}, nil
@@ -202,10 +205,25 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		Message:            fmt.Sprintf("stored %d items from last parse; cumulative %d", len(items), count),
 		ObservedGeneration: feed.Generation,
 	})
-	if err := r.Status().Update(ctx, &feed); err != nil {
+	if err := r.patchStatus(ctx, &feed); err != nil {
 		return ctrl.Result{}, err
 	}
 	return ctrl.Result{RequeueAfter: interval}, nil
+}
+
+// patchStatus writes Feed status with conflict retries so concurrent Subscription
+// reconciles do not surface noisy "object has been modified" errors.
+func (r *FeedReconciler) patchStatus(ctx context.Context, feed *weirv1a1.Feed) error {
+	desired := feed.Status.DeepCopy()
+	key := types.NamespacedName{Name: feed.Name, Namespace: feed.Namespace}
+	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		latest := &weirv1a1.Feed{}
+		if err := r.Get(ctx, key, latest); err != nil {
+			return err
+		}
+		latest.Status = *desired
+		return r.Status().Update(ctx, latest)
+	})
 }
 
 func (r *FeedReconciler) finalize(ctx context.Context, feed *weirv1a1.Feed) (ctrl.Result, error) {
@@ -252,7 +270,9 @@ func (r *FeedReconciler) fail(ctx context.Context, feed *weirv1a1.Feed, reason, 
 		Message:            msg,
 		ObservedGeneration: feed.Generation,
 	})
-	_ = r.Status().Update(ctx, feed)
+	if err := r.patchStatus(ctx, feed); err != nil && !apierrors.IsNotFound(err) {
+		return ctrl.Result{}, err
+	}
 	if requeue {
 		return ctrl.Result{RequeueAfter: r.backoff(1)}, nil
 	}
