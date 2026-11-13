@@ -4,4 +4,4 @@ metadata:
   name: demo-alice
 spec:
   owner: alice
-  url: https://www.ietf.org/rss/internet-drafts-updates.xml
+  url: https://hnrss.org/frontpage

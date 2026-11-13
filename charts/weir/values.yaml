@@ -1,8 +1,10 @@
 # Image built with ko; no secrets in this file.
 image:
-  repository: ko.local/github.com/felix/weir/cmd
+  repository: ghcr.io/felixzmn/weir
   tag: latest
   pullPolicy: IfNotPresent
+  pullSecrets:
+    - name: regcred
 
 operator:
   replicaCount: 1
