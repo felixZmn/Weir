@@ -1,0 +1,49 @@
+{
+  "client": "netnewswire",
+  "operation": "stream-contents",
+  "request": {
+    "method": "GET",
+    "path": "/reader/api/0/stream/contents",
+    "query": {
+      "s": "feed/9028147016134762134",
+      "n": "20",
+      "xt": "user/-/state/com.google/read"
+    },
+    "headers": {
+      "Authorization": "GoogleLogin auth=user/a1b2c3d4e5f60718293a4b5c6d7e8f901234abcd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "bodyJSON": {
+      "id": "feed/9028147016134762134",
+      "title": "Hackaday",
+      "updated": 1700000000,
+      "items": [
+        {
+          "id": "tag:google.com,2005:reader/item/000000000000002a",
+          "title": "Example article",
+          "published": 1700000000,
+          "updated": 1700000000,
+          "canonical": [{"href": "https://hackaday.com/example/"}],
+          "alternate": [{"href": "https://hackaday.com/example/", "type": "text/html"}],
+          "categories": [
+            "user/-/state/com.google/reading-list",
+            "feed/9028147016134762134"
+          ],
+          "origin": {
+            "streamId": "feed/9028147016134762134",
+            "title": "Hackaday",
+            "htmlUrl": "https://hackaday.com/"
+          },
+          "summary": {"content": "<p>Hello</p>"},
+          "content": {"content": "<p>Hello</p>"},
+          "crawlTimeMsec": "1700000000000"
+        }
+      ]
+    }
+  }
+}

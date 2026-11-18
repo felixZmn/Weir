@@ -31,7 +31,8 @@ spec:
           port: 443
         - protocol: TCP
           port: 6443
-    {{- /* OIDC issuer CIDRs — never open-world egress */}}
+    {{- /* OIDC issuer CIDRs — never open-world egress.
+         Prefer endpoint/pod IPs when using ClusterIP (CNI may apply NP after DNAT). */}}
     {{- range $cidrs }}
     - to:
         - ipBlock:
@@ -41,5 +42,21 @@ spec:
           port: {{ $.Values.auth.issuerPort | default 443 }}
         - protocol: TCP
           port: 80
+        - protocol: TCP
+          port: 9000
+    {{- end }}
+    {{- /* Optional: allow OIDC issuer by namespace (works with ClusterIP→pod DNAT) */}}
+    {{- if .Values.auth.issuerNamespace }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.auth.issuerNamespace | quote }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.auth.issuerPort | default 443 }}
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 9000
     {{- end }}
 {{- end }}

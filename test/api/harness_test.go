@@ -78,9 +78,13 @@ func startHarness(t *testing.T) *harness {
     normalized_url TEXT NOT NULL,
     feed_name TEXT NOT NULL,
     folder_id UUID REFERENCES folders(id) ON DELETE SET NULL,
+    title TEXT,
+    website TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (user_id, normalized_url)
 )`,
+		`ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS title TEXT`,
+		`ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS website TEXT`,
 		`CREATE TABLE IF NOT EXISTS article_states (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     item_id BIGINT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -88,6 +92,33 @@ func startHarness(t *testing.T) *harness {
     starred BOOLEAN NOT NULL DEFAULT FALSE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, item_id)
+)`,
+		`CREATE TABLE IF NOT EXISTS sync_credentials (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    label TEXT,
+    secret_hash BYTEA NOT NULL,
+    prefix TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    revoked_at TIMESTAMPTZ
+)`,
+		`CREATE TABLE IF NOT EXISTS greader_sessions (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    credential_id UUID NOT NULL REFERENCES sync_credentials(id) ON DELETE CASCADE,
+    auth_token_hash BYTEA NOT NULL,
+    auth_token_prefix TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ
+)`,
+		`CREATE TABLE IF NOT EXISTS greader_edit_tokens (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    session_id UUID NOT NULL REFERENCES greader_sessions(id) ON DELETE CASCADE,
+    token_hash BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL
 )`,
 	}
 	for _, s := range stmts {

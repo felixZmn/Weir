@@ -237,6 +237,12 @@ func subJSON(s store.Subscription) map[string]any {
 	} else {
 		m["folderId"] = nil
 	}
+	if s.Title != nil {
+		m["title"] = *s.Title
+	}
+	if s.Website != nil {
+		m["website"] = *s.Website
+	}
 	return m
 }
 

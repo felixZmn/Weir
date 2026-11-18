@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -43,6 +44,42 @@ func (s *Store) GetByOIDCSub(ctx context.Context, sub string) (*User, error) {
 	err := s.pool.QueryRow(ctx, `
 SELECT id, oidc_sub, email, created_at, updated_at FROM users WHERE oidc_sub = $1
 `, sub).Scan(&u.ID, &u.OIDCSub, &u.Email, &u.CreatedAt, &u.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// GetUserByID loads a user by primary key.
+func (s *Store) GetUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `
+SELECT id, oidc_sub, email, created_at, updated_at FROM users WHERE id = $1
+`, id).Scan(&u.ID, &u.OIDCSub, &u.Email, &u.CreatedAt, &u.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// GetByEmail loads a user by case-insensitive email match (FR-002a).
+func (s *Store) GetByEmail(ctx context.Context, email string) (*User, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil, nil
+	}
+	var u User
+	err := s.pool.QueryRow(ctx, `
+SELECT id, oidc_sub, email, created_at, updated_at FROM users
+WHERE email IS NOT NULL AND LOWER(email) = LOWER($1)
+LIMIT 1
+`, email).Scan(&u.ID, &u.OIDCSub, &u.Email, &u.CreatedAt, &u.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

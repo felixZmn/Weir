@@ -1,4 +1,4 @@
-# Weir Helm chart (features 001 + 002)
+# Weir Helm chart (features 001 + 002 + 003)
 
 Installs CRDs, operator Deployment, API Deployment/Service, RBAC,
 NetworkPolicies (operator + API), PGO `PostgresCluster`, and a post-install
@@ -38,6 +38,18 @@ API image defaults to `image.repository`/`image.tag` unless `api.image.*` is set
 The API ServiceAccount may create/get/list/watch/delete Feeds and list
 Subscriptions (for GC co-counting with the 001 CR path). Feed ensure/delete
 failures are returned to the client as `5xx` (not silently ignored).
+
+## Google Reader sync (feature 003)
+
+Point NetNewsWire/Reeder at the API Service/Ingress base URL. Users must have an
+OIDC email claim. After OIDC login, mint a sync credential:
+
+`POST /v1/sync-credentials` (Bearer access token) — plaintext secret returned
+**once** (delegated API token, not a local account password). ClientLogin:
+`Email` = OIDC email, `Passwd` = sync secret. Revoke via
+`DELETE /v1/sync-credentials/{id}` (invalidates derived Auth sessions).
+
+Migration `000003` adds sync credential / greader session tables.
 
 ## Database credentials
 
