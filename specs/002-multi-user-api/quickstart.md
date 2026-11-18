@@ -11,11 +11,13 @@ in `tasks.md` (after `/speckit-tasks`).
 ## Prerequisites
 
 - Kubernetes cluster with feature 001 chart installable (operator + PGO)
-- Generic OIDC issuer reachable from API pods (in-cluster Dex/mock OIDC or
-  lab issuer); chart values: `auth.issuer`, `auth.audience`
+- Generic OIDC issuer reachable from API pods. Chart values: `auth.issuer`,
+  `auth.audience`. If pods cannot reach the public issuer VIP (hairpin), set
+  `auth.discoveryURL` + `auth.rewriteBase` to the in-cluster IdP Service (see
+  `charts/weir/README.md`)
 - `helm`, `kubectl`, `ko`, registry access
 - Ability to obtain access tokens for two distinct subjects (`sub` A and B)
-  with matching audience
+  with matching audience (e.g. public client + PKCE via `hack/pkce-login.py`)
 
 ## Setup
 

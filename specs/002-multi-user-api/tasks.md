@@ -184,7 +184,7 @@ Repository root: `cmd/`, `internal/`, `charts/weir/`, `db/migrations/`, `test/ap
 - [x] T054 [P] Assert rendered API NetworkPolicy has no general internet egress and allows issuer host in `test/api/networkpolicy_test.go` (or helm unittest / template test under `charts/weir/`)
 - [x] T055 [P] Add CI/Makefile target that fails if application imports under `internal/` reference known IdP product module paths in `hack/check-no-idp-products.sh`
 - [x] T056 Update root `README.md` and `charts/weir/README.md` with API auth values, Service, and separation from operator
-- [x] T057 Run `specs/002-multi-user-api/quickstart.md` scenarios A–F against a cluster install and record any chart/value gaps as follow-ups (PKCE public client; in-cluster Authentik discovery; Feed retained while CR `demo-alice` still references URL — expected dual-count GC)
+- [x] T057 Run `specs/002-multi-user-api/quickstart.md` scenarios A–F against a cluster install and record any chart/value gaps as follow-ups (PKCE public client; in-cluster IdP discovery; Feed retained while CR `demo-alice` still references URL — expected dual-count GC)
 - [x] T058 [P] Structured request logging (request id, user id, route, status) in `internal/api/httpserver/logging.go`
 
 **Checkpoint**: Feature ready for `/speckit-implement`; quickstart paths validated

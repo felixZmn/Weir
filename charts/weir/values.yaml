@@ -57,9 +57,11 @@ api:
 auth:
   # Required: OIDC issuer URL (must match token `iss`)
   issuer: ""
-  # Optional: alternate discovery base URL (e.g. in-cluster http://authentik-server.authentik.svc/application/o/test/)
+  # Recommended when public VIP hairpins: discover via in-cluster Service HTTP, e.g.
+  # http://idp.idp.svc.cluster.local/application/o/weir/
   discoveryURL: ""
-  # Optional: rewrite issuer-host HTTPS fetches to this HTTP base (in-cluster Service)
+  # Recommended with discoveryURL: rewrite public-host JWKS HTTPS to this HTTP base, e.g.
+  # http://idp.idp.svc.cluster.local
   rewriteBase: ""
   # Required: expected access token audience
   audience: ""
@@ -73,5 +75,5 @@ auth:
   issuerCIDRs: []
   issuerPort: 443
   # Optional hostAliases so pods reach issuer without hairpin NAT, e.g.
-  # hostAliases: [{ ip: "10.43.x.x", hostnames: ["authentik.example.com"] }]
+  # hostAliases: [{ ip: "10.43.x.x", hostnames: ["idp.example.com"] }]
   hostAliases: []

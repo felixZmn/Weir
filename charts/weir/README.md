@@ -8,14 +8,36 @@ migration Job.
 
 Required values:
 
-- `auth.issuer` — OIDC issuer URL (discovery + JWKS)
+- `auth.issuer` — OIDC issuer URL (must match token `iss`; used for audience/JWKS validation semantics)
 - `auth.audience` — expected access token `aud`
-- `auth.issuerCIDR` — when `networkPolicy.enabled`, HTTPS egress to the issuer
-  only (do **not** use open-world `0.0.0.0/0`)
+- `auth.issuerCIDR` / `auth.issuerCIDRs` — when `networkPolicy.enabled`, allow egress to
+  the issuer path only (do **not** use open-world `0.0.0.0/0`)
+
+### In-cluster IdP (recommended when the public VIP hairpins)
+
+Pods calling the cluster’s own public Ingress IP for an external IdP often
+fail (`connection refused` / hairpin NAT). Prefer discovering and fetching JWKS
+over the in-cluster Service while keeping `auth.issuer` as the public issuer
+string so token `iss` still matches:
+
+```yaml
+auth:
+  issuer: https://idp.example.com/application/o/weir/
+  audience: <client-id>
+  discoveryURL: http://idp.idp.svc.cluster.local/application/o/weir/
+  rewriteBase: http://idp.idp.svc.cluster.local
+  issuerCIDRs:
+    - <idp-Service-ClusterIP>/32   # API NetworkPolicy egress to IdP HTTP
+```
+
+- `discoveryURL` — where the API loads OIDC discovery (HTTP to the Service is fine)
+- `rewriteBase` — rewrites later HTTPS JWKS fetches aimed at the public issuer host
+  onto this HTTP Service base
 
 API image defaults to `image.repository`/`image.tag` unless `api.image.*` is set.
 The API ServiceAccount may create/get/list/watch/delete Feeds and list
-Subscriptions (for GC co-counting with the 001 CR path).
+Subscriptions (for GC co-counting with the 001 CR path). Feed ensure/delete
+failures are returned to the client as `5xx` (not silently ignored).
 
 ## Database credentials
 

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log/slog"
 	"net/http"
 	"net/url"
 
@@ -82,11 +83,15 @@ func (h *Subscriptions) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if h.Bridge != nil {
-		if _, _, err := h.Bridge.EnsureFeed(r.Context(), body.URL); err != nil {
-			writeError(w, http.StatusInternalServerError, "feed ensure failed")
-			return
-		}
+	if h.Bridge == nil {
+		slog.Error("feed ensure skipped: bridge not configured")
+		writeError(w, http.StatusServiceUnavailable, "feed control plane unavailable")
+		return
+	}
+	if _, _, err := h.Bridge.EnsureFeed(r.Context(), body.URL); err != nil {
+		slog.Error("feed ensure failed", "err", err, "url", body.URL)
+		writeError(w, http.StatusInternalServerError, "feed ensure failed")
+		return
 	}
 	status := http.StatusOK
 	if created {
@@ -195,18 +200,25 @@ func (h *Subscriptions) Delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	if n == 0 && h.Bridge != nil {
-		crCount := 0
-		if h.Bridge.Client != nil {
-			crCount, err = feedbridge.CountCRSubscriptions(r.Context(), h.Bridge.Client, h.Bridge.Namespace, normalized)
-			if err != nil {
-				writeError(w, http.StatusInternalServerError, "internal error")
-				return
-			}
+	if n == 0 {
+		if h.Bridge == nil {
+			slog.Error("feed GC skipped: bridge not configured", "normalized_url", normalized)
+			writeError(w, http.StatusServiceUnavailable, "feed control plane unavailable")
+			return
+		}
+		crCount, err := feedbridge.CountCRSubscriptions(r.Context(), h.Bridge.Client, h.Bridge.Namespace, normalized)
+		if err != nil {
+			slog.Error("feed GC: count CR subscriptions failed", "err", err, "normalized_url", normalized)
+			writeError(w, http.StatusInternalServerError, "feed gc failed")
+			return
 		}
 		if crCount == 0 {
 			feedName := urlhash.Name(normalized)
-			_ = h.Bridge.DeleteFeed(r.Context(), feedName)
+			if err := h.Bridge.DeleteFeed(r.Context(), feedName); err != nil {
+				slog.Error("feed delete failed", "err", err, "feed", feedName)
+				writeError(w, http.StatusInternalServerError, "feed delete failed")
+				return
+			}
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -58,21 +58,20 @@ func main() {
 	if ns == "" {
 		ns = "default"
 	}
-	var bridge *feedbridge.Bridge
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
-		slog.Warn("no in-cluster config; Feed ensure disabled", "err", err)
-	} else {
-		scheme := runtime.NewScheme()
-		utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-		utilruntime.Must(weirv1a1.AddToScheme(scheme))
-		c, err := client.New(cfg, client.Options{Scheme: scheme})
-		if err != nil {
-			slog.Error("kubernetes client", "err", err)
-			os.Exit(1)
-		}
-		bridge = &feedbridge.Bridge{Client: c, Namespace: ns}
+		slog.Error("kubernetes in-cluster config required for Feed ensure/GC", "err", err)
+		os.Exit(1)
 	}
+	scheme := runtime.NewScheme()
+	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(weirv1a1.AddToScheme(scheme))
+	c, err := client.New(cfg, client.Options{Scheme: scheme})
+	if err != nil {
+		slog.Error("kubernetes client", "err", err)
+		os.Exit(1)
+	}
+	bridge := &feedbridge.Bridge{Client: c, Namespace: ns}
 
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {

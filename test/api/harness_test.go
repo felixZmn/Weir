@@ -9,11 +9,15 @@ import (
 	"strings"
 	"testing"
 
+	weirv1a1 "github.com/felix/weir/api/v1alpha1"
 	"github.com/felix/weir/internal/api/auth"
+	"github.com/felix/weir/internal/api/feedbridge"
 	"github.com/felix/weir/internal/api/httpserver"
 	"github.com/felix/weir/internal/store"
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 type harness struct {
@@ -104,7 +108,15 @@ func startHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	st := store.New(pool)
-	srv := httptest.NewServer(httpserver.NewRouter(httpserver.Deps{Store: st, Verifier: v, Bridge: nil}))
+	scheme := runtime.NewScheme()
+	if err := weirv1a1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	bridge := &feedbridge.Bridge{
+		Client:    fake.NewClientBuilder().WithScheme(scheme).Build(),
+		Namespace: "test",
+	}
+	srv := httptest.NewServer(httpserver.NewRouter(httpserver.Deps{Store: st, Verifier: v, Bridge: bridge}))
 	t.Cleanup(srv.Close)
 	return &harness{Pool: pool, Store: st, OIDC: oidc, Server: srv, Aud: aud}
 }

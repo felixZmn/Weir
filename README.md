@@ -29,4 +29,6 @@ make api-build
 ./hack/ko-build.sh   # builds operator + api images
 ```
 
-Chart values: `auth.issuer`, `auth.audience`, `auth.issuerCIDR`, `api.*`.
+Chart values: `auth.issuer`, `auth.audience`, `auth.issuerCIDR(s)`, `api.*`.
+When the public IdP VIP hairpins from pods, prefer in-cluster
+`auth.discoveryURL` + `auth.rewriteBase` (see `charts/weir/README.md`).
