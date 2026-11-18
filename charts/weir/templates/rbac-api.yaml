@@ -1,0 +1,31 @@
+{{- if .Values.api.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.api.serviceAccount.name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "weir.fullname" . }}-api
+rules:
+  - apiGroups: ["weir.rss"]
+    resources: ["feeds"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["weir.rss"]
+    resources: ["subscriptions"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "weir.fullname" . }}-api
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "weir.fullname" . }}-api
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.api.serviceAccount.name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

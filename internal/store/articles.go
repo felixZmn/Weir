@@ -1,0 +1,175 @@
+package store
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// Article is a shared item with the caller's personal flags.
+type Article struct {
+	ID          int64
+	FeedID      string
+	Title       *string
+	Link        *string
+	PublishedAt *time.Time
+	ContentHTML *string
+	Read        bool
+	Starred     bool
+}
+
+// ListArticlesOpts controls filtering and pagination.
+type ListArticlesOpts struct {
+	UnreadOnly  bool
+	StarredOnly bool
+	Limit       int
+	Cursor      string // opaque: base64("publishedUnixNano|id")
+}
+
+// ListArticlesForUser returns articles from the user's current subscriptions.
+func (s *Store) ListArticlesForUser(ctx context.Context, userID uuid.UUID, opts ListArticlesOpts) ([]Article, string, error) {
+	if opts.Limit <= 0 {
+		opts.Limit = 50
+	}
+	if opts.Limit > 100 {
+		opts.Limit = 100
+	}
+
+	var cursorPub *time.Time
+	var cursorID int64
+	hasCursor := false
+	if opts.Cursor != "" {
+		pub, id, err := decodeCursor(opts.Cursor)
+		if err != nil {
+			return nil, "", fmt.Errorf("invalid cursor: %w", err)
+		}
+		cursorPub = pub
+		cursorID = id
+		hasCursor = true
+	}
+
+	q := rebuildListQuery(opts, hasCursor)
+	args := []any{userID}
+	if hasCursor {
+		args = append(args, cursorPub, cursorID)
+	}
+
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+
+	var out []Article
+	for rows.Next() {
+		var a Article
+		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.Link, &a.PublishedAt, &a.ContentHTML, &a.Read, &a.Starred); err != nil {
+			return nil, "", err
+		}
+		out = append(out, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+
+	var next string
+	if len(out) > opts.Limit {
+		out = out[:opts.Limit]
+		last := out[len(out)-1]
+		next = encodeCursor(last.PublishedAt, last.ID)
+	}
+	return out, next, nil
+}
+
+func rebuildListQuery(opts ListArticlesOpts, hasCursor bool) string {
+	var b strings.Builder
+	b.WriteString(`
+SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
+       COALESCE(a.read, false), COALESCE(a.starred, false)
+FROM items i
+INNER JOIN subscriptions s ON (
+  i.feed_id = s.feed_name
+  OR i.feed_id LIKE '%/' || s.feed_name
+)
+LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
+WHERE s.user_id = $1
+`)
+	if opts.UnreadOnly {
+		b.WriteString(` AND COALESCE(a.read, false) = false`)
+	}
+	if opts.StarredOnly {
+		b.WriteString(` AND COALESCE(a.starred, false) = true`)
+	}
+	if hasCursor {
+		b.WriteString(` AND (COALESCE(i.published_at, to_timestamp(0)), i.id) < (COALESCE($2::timestamptz, to_timestamp(0)), $3)`)
+	}
+	b.WriteString(`
+ORDER BY i.published_at DESC NULLS LAST, i.id DESC
+LIMIT `)
+	b.WriteString(strconv.Itoa(opts.Limit + 1))
+	return b.String()
+}
+
+// GetArticleForUser returns an article if the user subscribes to its feed.
+func (s *Store) GetArticleForUser(ctx context.Context, userID uuid.UUID, itemID int64) (*Article, error) {
+	var a Article
+	err := s.pool.QueryRow(ctx, `
+SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
+       COALESCE(a.read, false), COALESCE(a.starred, false)
+FROM items i
+INNER JOIN subscriptions s ON (
+  i.feed_id = s.feed_name
+  OR i.feed_id LIKE '%/' || s.feed_name
+)
+LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
+WHERE s.user_id = $1 AND i.id = $2
+LIMIT 1
+`, userID, itemID).Scan(&a.ID, &a.FeedID, &a.Title, &a.Link, &a.PublishedAt, &a.ContentHTML, &a.Read, &a.Starred)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+func encodeCursor(pub *time.Time, id int64) string {
+	var nano int64
+	if pub != nil {
+		nano = pub.UnixNano()
+	}
+	raw := fmt.Sprintf("%d|%d", nano, id)
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+func decodeCursor(c string) (*time.Time, int64, error) {
+	b, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return nil, 0, err
+	}
+	parts := strings.Split(string(b), "|")
+	if len(parts) != 2 {
+		return nil, 0, errors.New("bad cursor format")
+	}
+	nano, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return nil, 0, err
+	}
+	id, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil {
+		return nil, 0, err
+	}
+	if nano == 0 {
+		return nil, id, nil
+	}
+	t := time.Unix(0, nano).UTC()
+	return &t, id, nil
+}

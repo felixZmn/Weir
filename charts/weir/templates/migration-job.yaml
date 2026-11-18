@@ -29,6 +29,7 @@ spec:
                 sleep 5
               done
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migrations/000001_create_items.up.sql
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migrations/000002_create_users_subscriptions_folders_article_states.up.sql
               echo "migrations applied"
           env:
             - name: DATABASE_URL

@@ -1,6 +1,7 @@
 IMG ?= ko.local/github.com/felix/weir/cmd
+API_IMG ?= ko.local/github.com/felix/weir/cmd/api
 
-.PHONY: fmt vet lint test build ko-build
+.PHONY: fmt vet lint test build api-build api-test ko-build ko-build-api
 
 fmt:
 	go fmt ./...
@@ -14,8 +15,17 @@ lint:
 test:
 	go test ./...
 
+api-test:
+	go test ./internal/api/... ./test/api/...
+
 build:
 	go build -o bin/manager ./cmd/
 
+api-build:
+	go build -o bin/api ./cmd/api/
+
 ko-build:
 	ko build ./cmd --bare -t $(IMG)
+
+ko-build-api:
+	ko build ./cmd/api --bare -t $(API_IMG)

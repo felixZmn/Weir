@@ -1,0 +1,473 @@
+openapi: 3.0.3
+info:
+  title: Weir Multi-User API
+  version: 0.2.0
+  description: |
+    Identity and multi-user application API for Weir.
+    Bearer access tokens from a configured OIDC issuer; required audience.
+    Cross-user get/mutate returns 404. Lists are always caller-scoped.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: Liveness
+      responses:
+        "200":
+          description: OK
+  /v1/me:
+    get:
+      summary: Current user workspace summary
+      operationId: getMe
+      responses:
+        "200":
+          description: Provisioned user and empty-or-populated workspace counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/subscriptions:
+    get:
+      summary: List caller's subscriptions
+      operationId: listSubscriptions
+      responses:
+        "200":
+          description: Caller-scoped list (possibly empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      summary: Create subscription by feed URL (idempotent per user+URL)
+      operationId: createSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubscriptionRequest"
+      responses:
+        "200":
+          description: Existing subscription returned (idempotent)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/subscriptions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    get:
+      summary: Get subscription by id
+      operationId: getSubscription
+      responses:
+        "200":
+          description: Owned subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      summary: Update subscription (e.g. folder assignment)
+      operationId: patchSubscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchSubscriptionRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete caller's subscription; may GC shared Feed
+      operationId: deleteSubscription
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/folders:
+    get:
+      summary: List caller's folders
+      operationId: listFolders
+      responses:
+        "200":
+          description: Caller-scoped list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Folder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      summary: Create folder
+      operationId: createFolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFolderRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Folder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/folders/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    get:
+      summary: Get folder
+      operationId: getFolder
+      responses:
+        "200":
+          description: Owned folder
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Folder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      summary: Rename folder
+      operationId: patchFolder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchFolderRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Folder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      summary: Delete folder; subscriptions become unfiled
+      operationId: deleteFolder
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/articles:
+    get:
+      summary: List articles for caller's subscriptions
+      description: |
+        Default returns all subscribed articles newest-first.
+        Optional filters unread and starred.
+      operationId: listArticles
+      parameters:
+        - name: unread
+          in: query
+          schema:
+            type: boolean
+        - name: starred
+          in: query
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Caller-scoped article page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/articles/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    get:
+      summary: Get article if in caller's subscriptions
+      operationId: getArticle
+      responses:
+        "200":
+          description: Article with caller's flags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Article"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/articles/{id}/state:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+    patch:
+      summary: Update caller's read/star state for an article
+      operationId: patchArticleState
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchArticleStateRequest"
+      responses:
+        "200":
+          description: Updated flags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleState"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: OIDC access token; aud must match deployment config
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing, invalid, expired, wrong issuer/audience, or missing sub
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Unknown id or not owned by caller (no existence leak)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BadRequest:
+      description: Invalid request body or URL
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    MeResponse:
+      type: object
+      required: [user, subscriptionCount, folderCount]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        subscriptionCount:
+          type: integer
+        folderCount:
+          type: integer
+    User:
+      type: object
+      required: [id, sub]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sub:
+          type: string
+        email:
+          type: string
+          nullable: true
+    Subscription:
+      type: object
+      required: [id, url, normalizedUrl, feedName, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        normalizedUrl:
+          type: string
+        feedName:
+          type: string
+        folderId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    CreateSubscriptionRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+        folderId:
+          type: string
+          format: uuid
+          nullable: true
+    PatchSubscriptionRequest:
+      type: object
+      properties:
+        folderId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Set folder or null to unfile
+    Folder:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateFolderRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    PatchFolderRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+    Article:
+      type: object
+      required: [id, feedId, title, link, contentHtml, read, starred]
+      properties:
+        id:
+          type: string
+        feedId:
+          type: string
+        title:
+          type: string
+          nullable: true
+        link:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        contentHtml:
+          type: string
+          nullable: true
+        read:
+          type: boolean
+        starred:
+          type: boolean
+    ArticleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Article"
+        nextCursor:
+          type: string
+          nullable: true
+    ArticleState:
+      type: object
+      required: [itemId, read, starred]
+      properties:
+        itemId:
+          type: string
+        read:
+          type: boolean
+        starred:
+          type: boolean
+    PatchArticleStateRequest:
+      type: object
+      properties:
+        read:
+          type: boolean
+        starred:
+          type: boolean
+      description: At least one of read or starred should be present

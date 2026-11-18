@@ -40,3 +40,38 @@ serviceAccount:
 
 networkPolicy:
   enabled: true
+
+# Multi-user API (feature 002)
+api:
+  enabled: true
+  replicaCount: 1
+  resources: {}
+  service:
+    port: 80
+  image:
+    repository: ""
+    tag: ""
+  serviceAccount:
+    name: weir-api
+
+auth:
+  # Required: OIDC issuer URL (must match token `iss`)
+  issuer: ""
+  # Optional: alternate discovery base URL (e.g. in-cluster http://authentik-server.authentik.svc/application/o/test/)
+  discoveryURL: ""
+  # Optional: rewrite issuer-host HTTPS fetches to this HTTP base (in-cluster Service)
+  rewriteBase: ""
+  # Required: expected access token audience
+  audience: ""
+  # Optional documentation alias (may equal audience)
+  clientId: ""
+  # Optional NetworkPolicy: issuer host label for docs / overlays
+  issuerHost: ""
+  # Required for issuer HTTPS egress when NetworkPolicy is enabled (never use open-world 0.0.0.0/0)
+  issuerCIDR: ""
+  # Additional issuer CIDRs (e.g. in-cluster Service IP, IPv6)
+  issuerCIDRs: []
+  issuerPort: 443
+  # Optional hostAliases so pods reach issuer without hairpin NAT, e.g.
+  # hostAliases: [{ ip: "10.43.x.x", hostnames: ["authentik.example.com"] }]
+  hostAliases: []

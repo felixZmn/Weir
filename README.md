@@ -9,11 +9,24 @@ PostgreSQL (PGO). Interface: `kubectl` only.
 
 - Spec/plan/tasks: `specs/001-feed-ingestion/`
 - Quickstart: `specs/001-feed-ingestion/quickstart.md`
-- Chart: `charts/weir/`
+
+## Feature 002 — Identity and multi-user API
+
+Separate API Deployment: OIDC JWT validation (required audience), data-plane
+subscriptions/folders/article state in PostgreSQL, shared Feed ensure/GC via
+Kubernetes client. NetworkPolicy denies general internet egress (issuer CIDR
+allow-list only).
+
+- Spec/plan/tasks: `specs/002-multi-user-api/`
+- Quickstart: `specs/002-multi-user-api/quickstart.md`
+- OpenAPI: `specs/002-multi-user-api/contracts/openapi.yaml`
 
 ```bash
 export PATH="/usr/local/go/bin:/usr/local/ko:$PATH"
 make test
 make build
-./hack/ko-build.sh
+make api-build
+./hack/ko-build.sh   # builds operator + api images
 ```
+
+Chart values: `auth.issuer`, `auth.audience`, `auth.issuerCIDR`, `api.*`.

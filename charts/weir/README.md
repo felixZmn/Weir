@@ -1,7 +1,21 @@
-# Weir Helm chart (minimal, feature 001)
+# Weir Helm chart (features 001 + 002)
 
-Installs CRDs, operator Deployment, RBAC, NetworkPolicy, PGO `PostgresCluster`,
-and a post-install migration Job.
+Installs CRDs, operator Deployment, API Deployment/Service, RBAC,
+NetworkPolicies (operator + API), PGO `PostgresCluster`, and a post-install
+migration Job.
+
+## API auth (feature 002)
+
+Required values:
+
+- `auth.issuer` — OIDC issuer URL (discovery + JWKS)
+- `auth.audience` — expected access token `aud`
+- `auth.issuerCIDR` — when `networkPolicy.enabled`, HTTPS egress to the issuer
+  only (do **not** use open-world `0.0.0.0/0`)
+
+API image defaults to `image.repository`/`image.tag` unless `api.image.*` is set.
+The API ServiceAccount may create/get/list/watch/delete Feeds and list
+Subscriptions (for GC co-counting with the 001 CR path).
 
 ## Database credentials
 

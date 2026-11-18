@@ -1,0 +1,171 @@
+package api_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/felix/weir/internal/api/auth"
+	"github.com/felix/weir/internal/api/httpserver"
+	"github.com/felix/weir/internal/store"
+	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type harness struct {
+	Pool   *pgxpool.Pool
+	Store  *store.Store
+	OIDC   *testOIDC
+	Server *httptest.Server
+	Aud    string
+}
+
+func startHarness(t *testing.T) *harness {
+	t.Helper()
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := store.NewPool(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Close() })
+
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS items (
+    id BIGSERIAL PRIMARY KEY,
+    feed_id TEXT NOT NULL,
+    item_key TEXT NOT NULL,
+    title TEXT,
+    link TEXT,
+    published_at TIMESTAMPTZ,
+    content_html TEXT,
+    raw_guid TEXT,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (feed_id, item_key)
+)`,
+		`CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY,
+    oidc_sub TEXT NOT NULL UNIQUE,
+    email TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`,
+		`CREATE TABLE IF NOT EXISTS folders (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, name)
+)`,
+		`CREATE TABLE IF NOT EXISTS subscriptions (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    normalized_url TEXT NOT NULL,
+    feed_name TEXT NOT NULL,
+    folder_id UUID REFERENCES folders(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, normalized_url)
+)`,
+		`CREATE TABLE IF NOT EXISTS article_states (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id BIGINT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    read BOOLEAN NOT NULL DEFAULT FALSE,
+    starred BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, item_id)
+)`,
+	}
+	for _, s := range stmts {
+		if _, err := pool.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	aud := "weir-api-test"
+	oidc, err := startTestOIDC(aud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(oidc.Close)
+
+	v, err := auth.NewVerifier(ctx, auth.Config{Issuer: oidc.Issuer, Audience: aud})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(pool)
+	srv := httptest.NewServer(httpserver.NewRouter(httpserver.Deps{Store: st, Verifier: v, Bridge: nil}))
+	t.Cleanup(srv.Close)
+	return &harness{Pool: pool, Store: st, OIDC: oidc, Server: srv, Aud: aud}
+}
+
+func (h *harness) do(t *testing.T, method, path, sub, body string, opts ...func(*jwt.Claims)) *http.Response {
+	t.Helper()
+	tok, err := h.OIDC.Token(sub, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r *http.Request
+	if body != "" {
+		r, err = http.NewRequest(method, h.Server.URL+path, strings.NewReader(body))
+	} else {
+		r, err = http.NewRequest(method, h.Server.URL+path, nil)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	r.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func (h *harness) doRaw(t *testing.T, method, path, authHeader, body string) *http.Response {
+	t.Helper()
+	var r *http.Request
+	var err error
+	if body != "" {
+		r, err = http.NewRequest(method, h.Server.URL+path, strings.NewReader(body))
+	} else {
+		r, err = http.NewRequest(method, h.Server.URL+path, nil)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if authHeader != "" {
+		r.Header.Set("Authorization", authHeader)
+	}
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func readBody(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

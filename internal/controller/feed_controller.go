@@ -259,6 +259,14 @@ func (r *FeedReconciler) countSubscriptions(ctx context.Context, ns, normalized 
 			n++
 		}
 	}
+	// Feature 002: data-plane subscriptions also keep a Feed alive.
+	if r.Store != nil {
+		pgN, err := r.Store.CountSubscriptionsByNormalizedURL(ctx, normalized)
+		if err != nil {
+			return 0, err
+		}
+		n += int(pgN)
+	}
 	return n, nil
 }
 

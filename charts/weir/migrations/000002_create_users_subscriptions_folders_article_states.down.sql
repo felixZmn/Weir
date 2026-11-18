@@ -1,0 +1,4 @@
+DROP TABLE IF EXISTS article_states;
+DROP TABLE IF EXISTS subscriptions;
+DROP TABLE IF EXISTS folders;
+DROP TABLE IF EXISTS users;

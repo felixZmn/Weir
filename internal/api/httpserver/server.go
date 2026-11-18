@@ -1,0 +1,60 @@
+package httpserver
+
+import (
+	"net/http"
+
+	"github.com/felix/weir/internal/api/auth"
+	"github.com/felix/weir/internal/api/feedbridge"
+	"github.com/felix/weir/internal/api/handlers"
+	"github.com/felix/weir/internal/store"
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
+)
+
+// Deps wires the HTTP API.
+type Deps struct {
+	Store    *store.Store
+	Verifier *auth.Verifier
+	Bridge   *feedbridge.Bridge
+}
+
+// NewRouter builds the chi router.
+func NewRouter(d Deps) http.Handler {
+	r := chi.NewRouter()
+	r.Use(chimw.Recoverer)
+	r.Use(RequestLog)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	r.Handle("/metrics", MetricsHandler())
+
+	me := &handlers.Me{Store: d.Store}
+	subs := &handlers.Subscriptions{Store: d.Store, Bridge: d.Bridge}
+	folders := &handlers.Folders{Store: d.Store}
+	articles := &handlers.Articles{Store: d.Store}
+
+	r.Group(func(pr chi.Router) {
+		pr.Use(auth.Middleware(d.Verifier, d.Store))
+		pr.Method(http.MethodGet, "/v1/me", Metrics("/v1/me", me))
+
+		pr.Method(http.MethodGet, "/v1/subscriptions", Metrics("/v1/subscriptions", http.HandlerFunc(subs.List)))
+		pr.Method(http.MethodPost, "/v1/subscriptions", Metrics("/v1/subscriptions", http.HandlerFunc(subs.Create)))
+		pr.Method(http.MethodGet, "/v1/subscriptions/{id}", Metrics("/v1/subscriptions/{id}", http.HandlerFunc(subs.Get)))
+		pr.Method(http.MethodPatch, "/v1/subscriptions/{id}", Metrics("/v1/subscriptions/{id}", http.HandlerFunc(subs.Patch)))
+		pr.Method(http.MethodDelete, "/v1/subscriptions/{id}", Metrics("/v1/subscriptions/{id}", http.HandlerFunc(subs.Delete)))
+
+		pr.Method(http.MethodGet, "/v1/folders", Metrics("/v1/folders", http.HandlerFunc(folders.List)))
+		pr.Method(http.MethodPost, "/v1/folders", Metrics("/v1/folders", http.HandlerFunc(folders.Create)))
+		pr.Method(http.MethodGet, "/v1/folders/{id}", Metrics("/v1/folders/{id}", http.HandlerFunc(folders.Get)))
+		pr.Method(http.MethodPatch, "/v1/folders/{id}", Metrics("/v1/folders/{id}", http.HandlerFunc(folders.Patch)))
+		pr.Method(http.MethodDelete, "/v1/folders/{id}", Metrics("/v1/folders/{id}", http.HandlerFunc(folders.Delete)))
+
+		pr.Method(http.MethodGet, "/v1/articles", Metrics("/v1/articles", http.HandlerFunc(articles.List)))
+		pr.Method(http.MethodGet, "/v1/articles/{id}", Metrics("/v1/articles/{id}", http.HandlerFunc(articles.Get)))
+		pr.Method(http.MethodPatch, "/v1/articles/{id}/state", Metrics("/v1/articles/{id}/state", http.HandlerFunc(articles.PatchState)))
+	})
+
+	return r
+}
