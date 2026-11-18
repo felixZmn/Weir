@@ -1,0 +1,24 @@
+{
+  "client": "netnewswire",
+  "operation": "unsubscribe",
+  "request": {
+    "method": "POST",
+    "path": "/reader/api/0/subscription/edit",
+    "headers": {
+      "Authorization": "GoogleLogin auth=user/a1b2c3d4e5f60718293a4b5c6d7e8f901234abcd",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "bodyForm": {
+      "T": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstu",
+      "ac": "unsubscribe",
+      "s": "feed/9028147016134762134"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "bodyText": "OK"
+  }
+}

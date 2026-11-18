@@ -32,3 +32,10 @@ make api-build
 Chart values: `auth.issuer`, `auth.audience`, `auth.issuerCIDR(s)`, `api.*`.
 When the public IdP VIP hairpins from pods, prefer in-cluster
 `auth.discoveryURL` + `auth.rewriteBase` (see `charts/weir/README.md`).
+
+## Feature 003 — Google Reader compatible sync
+
+Same API Deployment exposes classic greader paths for NetNewsWire/Reeder.
+Mint a sync credential via `POST /v1/sync-credentials` (OIDC; secret shown once —
+an API token, not an account password). ClientLogin uses OIDC email + that
+secret. Spec/quickstart: `specs/003-greader-sync-api/`.

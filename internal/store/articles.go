@@ -29,6 +29,7 @@ type Article struct {
 type ListArticlesOpts struct {
 	UnreadOnly  bool
 	StarredOnly bool
+	FeedName    string // when set, only items for this Feed CR name (exact or namespaced suffix)
 	Limit       int
 	Cursor      string // opaque: base64("publishedUnixNano|id")
 }
@@ -55,11 +56,7 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID uuid.UUID, opts 
 		hasCursor = true
 	}
 
-	q := rebuildListQuery(opts, hasCursor)
-	args := []any{userID}
-	if hasCursor {
-		args = append(args, cursorPub, cursorID)
-	}
+	q, args := rebuildListQuery(userID, opts, hasCursor, cursorPub, cursorID)
 
 	rows, err := s.pool.Query(ctx, q, args...)
 	if err != nil {
@@ -88,8 +85,11 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID uuid.UUID, opts 
 	return out, next, nil
 }
 
-func rebuildListQuery(opts ListArticlesOpts, hasCursor bool) string {
+func rebuildListQuery(userID uuid.UUID, opts ListArticlesOpts, hasCursor bool, cursorPub *time.Time, cursorID int64) (string, []any) {
 	var b strings.Builder
+	args := []any{userID}
+	next := 2
+
 	b.WriteString(`
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
        COALESCE(a.read, false), COALESCE(a.starred, false)
@@ -101,6 +101,11 @@ INNER JOIN subscriptions s ON (
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
 WHERE s.user_id = $1
 `)
+	if opts.FeedName != "" {
+		b.WriteString(fmt.Sprintf(` AND (i.feed_id = $%d OR i.feed_id LIKE '%%/' || $%d)`, next, next))
+		args = append(args, opts.FeedName)
+		next++
+	}
 	if opts.UnreadOnly {
 		b.WriteString(` AND COALESCE(a.read, false) = false`)
 	}
@@ -108,13 +113,16 @@ WHERE s.user_id = $1
 		b.WriteString(` AND COALESCE(a.starred, false) = true`)
 	}
 	if hasCursor {
-		b.WriteString(` AND (COALESCE(i.published_at, to_timestamp(0)), i.id) < (COALESCE($2::timestamptz, to_timestamp(0)), $3)`)
+		b.WriteString(fmt.Sprintf(` AND (COALESCE(i.published_at, to_timestamp(0)), i.id) < (COALESCE($%d::timestamptz, to_timestamp(0)), $%d)`, next, next+1))
+		args = append(args, cursorPub, cursorID)
+		next += 2
 	}
 	b.WriteString(`
 ORDER BY i.published_at DESC NULLS LAST, i.id DESC
 LIMIT `)
 	b.WriteString(strconv.Itoa(opts.Limit + 1))
-	return b.String()
+	_ = next
+	return b.String(), args
 }
 
 // GetArticleForUser returns an article if the user subscribes to its feed.

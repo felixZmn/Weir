@@ -5,6 +5,7 @@ import (
 
 	"github.com/felix/weir/internal/api/auth"
 	"github.com/felix/weir/internal/api/feedbridge"
+	"github.com/felix/weir/internal/api/greader"
 	"github.com/felix/weir/internal/api/handlers"
 	"github.com/felix/weir/internal/store"
 	"github.com/go-chi/chi/v5"
@@ -34,6 +35,9 @@ func NewRouter(d Deps) http.Handler {
 	subs := &handlers.Subscriptions{Store: d.Store, Bridge: d.Bridge}
 	folders := &handlers.Folders{Store: d.Store}
 	articles := &handlers.Articles{Store: d.Store}
+	syncCreds := &handlers.SyncCredentials{Store: d.Store}
+	gr := &greader.API{Store: d.Store, Bridge: d.Bridge}
+	gr.Mount(r)
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(auth.Middleware(d.Verifier, d.Store))
@@ -54,6 +58,10 @@ func NewRouter(d Deps) http.Handler {
 		pr.Method(http.MethodGet, "/v1/articles", Metrics("/v1/articles", http.HandlerFunc(articles.List)))
 		pr.Method(http.MethodGet, "/v1/articles/{id}", Metrics("/v1/articles/{id}", http.HandlerFunc(articles.Get)))
 		pr.Method(http.MethodPatch, "/v1/articles/{id}/state", Metrics("/v1/articles/{id}/state", http.HandlerFunc(articles.PatchState)))
+
+		pr.Method(http.MethodGet, "/v1/sync-credentials", Metrics("/v1/sync-credentials", http.HandlerFunc(syncCreds.List)))
+		pr.Method(http.MethodPost, "/v1/sync-credentials", Metrics("/v1/sync-credentials", http.HandlerFunc(syncCreds.Create)))
+		pr.Method(http.MethodDelete, "/v1/sync-credentials/{id}", Metrics("/v1/sync-credentials/{id}", http.HandlerFunc(syncCreds.Delete)))
 	})
 
 	return r

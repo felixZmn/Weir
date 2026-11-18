@@ -18,6 +18,9 @@ test:
 api-test:
 	go test ./internal/api/... ./test/api/...
 
+greader-test:
+	go test ./internal/api/greader/... ./test/api/... -run 'Greader|SyncCred|ClientLogin'
+
 build:
 	go build -o bin/manager ./cmd/
 

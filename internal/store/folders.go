@@ -72,6 +72,35 @@ WHERE id = $1 AND user_id = $2
 	return &f, nil
 }
 
+// GetFolderByName returns the user's folder with the given name (exact match).
+func (s *Store) GetFolderByName(ctx context.Context, userID uuid.UUID, name string) (*Folder, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	var f Folder
+	err := s.pool.QueryRow(ctx, `
+SELECT id, user_id, name, created_at, updated_at FROM folders
+WHERE user_id = $1 AND name = $2
+`, userID, name).Scan(&f.ID, &f.UserID, &f.Name, &f.CreatedAt, &f.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+// EnsureFolderByName returns an existing folder or creates one.
+func (s *Store) EnsureFolderByName(ctx context.Context, userID uuid.UUID, name string) (*Folder, error) {
+	f, err := s.GetFolderByName(ctx, userID, name)
+	if err != nil || f != nil {
+		return f, err
+	}
+	return s.CreateFolder(ctx, userID, name)
+}
+
 func (s *Store) RenameFolder(ctx context.Context, userID, id uuid.UUID, name string) (*Folder, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {

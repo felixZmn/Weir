@@ -54,6 +54,10 @@ func startTestOIDC(audience string) (*testOIDC, error) {
 func (t *testOIDC) Close() { t.Server.Close() }
 
 func (t *testOIDC) Token(sub string, opts ...func(*jwt.Claims)) (string, error) {
+	return t.TokenWithEmail(sub, "", opts...)
+}
+
+func (t *testOIDC) TokenWithEmail(sub, email string, opts ...func(*jwt.Claims)) (string, error) {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: t.key}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", t.kid))
 	if err != nil {
 		return "", err
@@ -69,7 +73,11 @@ func (t *testOIDC) Token(sub string, opts ...func(*jwt.Claims)) (string, error) 
 	for _, o := range opts {
 		o(&claims)
 	}
-	return jwt.Signed(signer).Claims(claims).Serialize()
+	builder := jwt.Signed(signer).Claims(claims)
+	if email != "" {
+		builder = builder.Claims(map[string]any{"email": email})
+	}
+	return builder.Serialize()
 }
 
 func withAudience(aud string) func(*jwt.Claims) {

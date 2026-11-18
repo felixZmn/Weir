@@ -1,0 +1,32 @@
+{
+  "client": "netnewswire",
+  "operation": "unread-count",
+  "request": {
+    "method": "GET",
+    "path": "/reader/api/0/unread-count",
+    "headers": {
+      "Authorization": "GoogleLogin auth=user/a1b2c3d4e5f60718293a4b5c6d7e8f901234abcd"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "bodyJSON": {
+      "max": 1,
+      "unreadcounts": [
+        {
+          "id": "feed/9028147016134762134",
+          "count": 1,
+          "newestItemTimestampUsec": "1700000000000000"
+        },
+        {
+          "id": "user/-/state/com.google/reading-list",
+          "count": 1,
+          "newestItemTimestampUsec": "1700000000000000"
+        }
+      ]
+    }
+  }
+}
