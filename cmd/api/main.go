@@ -14,6 +14,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	weirv1a1 "github.com/felix/weir/api/v1alpha1"
 	"github.com/felix/weir/internal/api/auth"
@@ -58,18 +59,25 @@ func main() {
 	if ns == "" {
 		ns = "default"
 	}
-	cfg, err := rest.InClusterConfig()
-	if err != nil {
-		slog.Error("kubernetes in-cluster config required for Feed ensure/GC", "err", err)
-		os.Exit(1)
-	}
 	scheme := runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(weirv1a1.AddToScheme(scheme))
-	c, err := client.New(cfg, client.Options{Scheme: scheme})
+	var c client.Client
+	cfg, err := rest.InClusterConfig()
 	if err != nil {
-		slog.Error("kubernetes client", "err", err)
-		os.Exit(1)
+		if os.Getenv("WEIR_E2E_FAKE_KUBE") == "1" {
+			slog.Warn("WEIR_E2E_FAKE_KUBE set; feed ensure uses an in-memory client")
+			c = fake.NewClientBuilder().WithScheme(scheme).Build()
+		} else {
+			slog.Error("kubernetes in-cluster config required for Feed ensure/GC", "err", err)
+			os.Exit(1)
+		}
+	} else {
+		c, err = client.New(cfg, client.Options{Scheme: scheme})
+		if err != nil {
+			slog.Error("kubernetes client", "err", err)
+			os.Exit(1)
+		}
 	}
 	bridge := &feedbridge.Bridge{Client: c, Namespace: ns}
 
@@ -78,8 +86,15 @@ func main() {
 		addr = ":8080"
 	}
 	srv := &http.Server{
-		Addr:              addr,
-		Handler:           httpserver.NewRouter(httpserver.Deps{Store: st, Verifier: verifier, Bridge: bridge}),
+		Addr: addr,
+		Handler: httpserver.NewRouter(httpserver.Deps{
+			Store:    st,
+			Verifier: verifier,
+			Bridge:   bridge,
+			Issuer:   issuer,
+			Audience: audience,
+			ClientID: os.Getenv("AUTH_CLIENT_ID"),
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

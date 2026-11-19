@@ -27,11 +27,13 @@ type Article struct {
 
 // ListArticlesOpts controls filtering and pagination.
 type ListArticlesOpts struct {
-	UnreadOnly  bool
-	StarredOnly bool
-	FeedName    string // when set, only items for this Feed CR name (exact or namespaced suffix)
-	Limit       int
-	Cursor      string // opaque: base64("publishedUnixNano|id")
+	UnreadOnly     bool
+	StarredOnly    bool
+	FeedName       string // when set, only items for this Feed CR name (exact or namespaced suffix)
+	SubscriptionID *uuid.UUID
+	FolderID       *uuid.UUID
+	Limit          int
+	Cursor         string // opaque: base64("publishedUnixNano|id")
 }
 
 // ListArticlesForUser returns articles from the user's current subscriptions.
@@ -104,6 +106,16 @@ WHERE s.user_id = $1
 	if opts.FeedName != "" {
 		b.WriteString(fmt.Sprintf(` AND (i.feed_id = $%d OR i.feed_id LIKE '%%/' || $%d)`, next, next))
 		args = append(args, opts.FeedName)
+		next++
+	}
+	if opts.SubscriptionID != nil {
+		b.WriteString(fmt.Sprintf(` AND s.id = $%d`, next))
+		args = append(args, *opts.SubscriptionID)
+		next++
+	}
+	if opts.FolderID != nil {
+		b.WriteString(fmt.Sprintf(` AND s.folder_id = $%d`, next))
+		args = append(args, *opts.FolderID)
 		next++
 	}
 	if opts.UnreadOnly {

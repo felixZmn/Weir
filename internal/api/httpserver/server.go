@@ -7,6 +7,7 @@ import (
 	"github.com/felix/weir/internal/api/feedbridge"
 	"github.com/felix/weir/internal/api/greader"
 	"github.com/felix/weir/internal/api/handlers"
+	"github.com/felix/weir/internal/api/webui"
 	"github.com/felix/weir/internal/store"
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -17,6 +18,9 @@ type Deps struct {
 	Store    *store.Store
 	Verifier *auth.Verifier
 	Bridge   *feedbridge.Bridge
+	Issuer   string
+	Audience string
+	ClientID string
 }
 
 // NewRouter builds the chi router.
@@ -38,6 +42,12 @@ func NewRouter(d Deps) http.Handler {
 	syncCreds := &handlers.SyncCredentials{Store: d.Store}
 	gr := &greader.API{Store: d.Store, Bridge: d.Bridge}
 	gr.Mount(r)
+
+	r.Method(http.MethodGet, "/v1/config", Metrics("/v1/config", &handlers.Config{
+		Issuer:   d.Issuer,
+		Audience: d.Audience,
+		ClientID: d.ClientID,
+	}))
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(auth.Middleware(d.Verifier, d.Store))
@@ -64,5 +74,10 @@ func NewRouter(d Deps) http.Handler {
 		pr.Method(http.MethodDelete, "/v1/sync-credentials/{id}", Metrics("/v1/sync-credentials/{id}", http.HandlerFunc(syncCreds.Delete)))
 	})
 
+	var origins []string
+	if d.Verifier != nil {
+		origins = d.Verifier.ConnectOrigins()
+	}
+	mountWeb(r, webui.Assets(), origins)
 	return r
 }
