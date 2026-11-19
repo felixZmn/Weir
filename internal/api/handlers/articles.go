@@ -7,6 +7,7 @@ import (
 	"github.com/felix/weir/internal/api/auth"
 	"github.com/felix/weir/internal/store"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 // Articles handles article routes.
@@ -24,6 +25,46 @@ func (h *Articles) List(w http.ResponseWriter, r *http.Request) {
 		UnreadOnly:  r.URL.Query().Get("unread") == "true",
 		StarredOnly: r.URL.Query().Get("starred") == "true",
 		Cursor:      r.URL.Query().Get("cursor"),
+	}
+	subRaw := r.URL.Query().Get("subscriptionId")
+	folderRaw := r.URL.Query().Get("folderId")
+	if subRaw != "" && folderRaw != "" {
+		writeError(w, http.StatusBadRequest, "invalid filter")
+		return
+	}
+	if subRaw != "" {
+		id, err := uuid.Parse(subRaw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid filter")
+			return
+		}
+		sub, err := h.Store.GetSubscriptionByIDForUser(r.Context(), p.UserID, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if sub == nil {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		opts.SubscriptionID = &id
+	}
+	if folderRaw != "" {
+		id, err := uuid.Parse(folderRaw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid filter")
+			return
+		}
+		folder, err := h.Store.GetFolderByIDForUser(r.Context(), p.UserID, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		if folder == nil {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		opts.FolderID = &id
 	}
 	if lim := r.URL.Query().Get("limit"); lim != "" {
 		n, err := strconv.Atoi(lim)

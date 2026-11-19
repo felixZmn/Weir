@@ -1,0 +1,170 @@
+openapi: 3.0.3
+info:
+  title: Weir reader additions
+  version: 0.3.0
+  description: |
+    Delta on the signed-in API for the responsive reader.
+    Every other operation stays as specified in
+    specs/002-multi-user-api/contracts/openapi.yaml.
+    This file does not add stored fields. Article JSON is unchanged.
+servers:
+  - url: /
+paths:
+  /v1/config:
+    get:
+      security: []
+      operationId: getReaderConfig
+      summary: Public sign-in settings for the reader page
+      description: |
+        Issuer, client id, and audience the browser needs to start
+        Authorization Code + PKCE. No secrets. discoveryURL and rewriteBase
+        are not returned; they are server-only.
+        When auth.clientId is empty, clientId equals audience.
+      responses:
+        "200":
+          description: Non-secret OIDC settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReaderConfig"
+  /v1/articles:
+    get:
+      operationId: listArticles
+      summary: List the caller's articles, optionally one feed or one folder
+      description: |
+        Unchanged default: all of the caller's articles, newest first
+        (published_at DESC NULLS LAST, id DESC).
+        unread and starred still combine with AND when both are true.
+        The reader sends at most one of them.
+        subscriptionId and folderId are optional and mutually exclusive.
+        Both set, or a malformed uuid, is 400.
+        Each id is resolved only among the caller's rows. An unknown id
+        and another account's id are both 404, with no existence leak.
+        The SQL join is restricted to the caller's subscriptions, so a
+        filter cannot return another account's articles.
+        The cursor is applied inside that filtered, ordered set. Page two
+        of one feed does not include another feed. Omitting both ids
+        preserves the existing whole-library list.
+        An owned feed or folder with no articles is 200 and an empty items
+        array. Flags, page size (default 50, max 100), and article JSON
+        are unchanged.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: unread
+          in: query
+          schema:
+            type: boolean
+        - name: starred
+          in: query
+          schema:
+            type: boolean
+        - name: subscriptionId
+          in: query
+          description: Caller's feed. Mutually exclusive with folderId.
+          schema:
+            type: string
+            format: uuid
+        - name: folderId
+          in: query
+          description: Caller's folder. Articles from feeds in that folder only.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Page of articles. Empty items when the source has none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleList"
+        "400":
+          description: Malformed id, or both subscriptionId and folderId set, or invalid limit/cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or rejected bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: subscriptionId or folderId is unknown or not the caller's
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    ReaderConfig:
+      type: object
+      required: [issuer, clientId, audience]
+      properties:
+        issuer:
+          type: string
+          format: uri
+        clientId:
+          type: string
+        audience:
+          type: string
+    ArticleList:
+      type: object
+      required: [items, nextCursor]
+      description: Same article objects as the existing list.
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Article"
+        nextCursor:
+          type: string
+          nullable: true
+    Article:
+      type: object
+      required: [id, feedId, read, starred]
+      properties:
+        id:
+          type: string
+        feedId:
+          type: string
+        title:
+          type: string
+          nullable: true
+        link:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        contentHtml:
+          type: string
+          nullable: true
+        read:
+          type: boolean
+        starred:
+          type: boolean

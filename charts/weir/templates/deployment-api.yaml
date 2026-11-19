@@ -46,6 +46,10 @@ spec:
               value: {{ .Values.auth.issuer | quote }}
             - name: AUTH_AUDIENCE
               value: {{ .Values.auth.audience | quote }}
+            {{- if .Values.auth.clientId }}
+            - name: AUTH_CLIENT_ID
+              value: {{ .Values.auth.clientId | quote }}
+            {{- end }}
             {{- if .Values.auth.discoveryURL }}
             - name: AUTH_DISCOVERY_URL
               value: {{ .Values.auth.discoveryURL | quote }}

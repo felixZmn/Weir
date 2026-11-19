@@ -27,6 +27,18 @@ type Config struct {
 type Verifier struct {
 	verifier *oidc.IDTokenVerifier
 	audience string
+	origins  []string
+}
+
+// ConnectOrigins are the origins of endpoints present in the discovery
+// document this verifier already loaded.
+func (v *Verifier) ConnectOrigins() []string {
+	if v == nil {
+		return nil
+	}
+	out := make([]string, len(v.origins))
+	copy(out, v.origins)
+	return out
 }
 
 // NewVerifier creates an OIDC token verifier. Audience is required.
@@ -63,7 +75,37 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 		ClientID:             aud,
 		SupportedSigningAlgs: []string{"RS256", "ES256", "PS256"},
 	})
-	return &Verifier{verifier: v, audience: aud}, nil
+	return &Verifier{verifier: v, audience: aud, origins: discoveryOrigins(provider)}, nil
+}
+
+func discoveryOrigins(provider *oidc.Provider) []string {
+	var disc struct {
+		AuthorizationEndpoint string `json:"authorization_endpoint"`
+		TokenEndpoint         string `json:"token_endpoint"`
+		UserinfoEndpoint      string `json:"userinfo_endpoint"`
+		JwksURI               string `json:"jwks_uri"`
+		RevocationEndpoint    string `json:"revocation_endpoint"`
+		EndSessionEndpoint    string `json:"end_session_endpoint"`
+	}
+	_ = provider.Claims(&disc)
+	seen := map[string]struct{}{}
+	var out []string
+	for _, raw := range []string{
+		disc.AuthorizationEndpoint, disc.TokenEndpoint, disc.UserinfoEndpoint,
+		disc.JwksURI, disc.RevocationEndpoint, disc.EndSessionEndpoint,
+	} {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			continue
+		}
+		origin := u.Scheme + "://" + u.Host
+		if _, ok := seen[origin]; ok {
+			continue
+		}
+		seen[origin] = struct{}{}
+		out = append(out, origin)
+	}
+	return out
 }
 
 func rewritingClient(issuer, rewriteBase string) (*http.Client, error) {
@@ -83,11 +125,11 @@ func rewritingClient(issuer, rewriteBase string) (*http.Client, error) {
 			if r.URL.Host == iss.Host || r.Host == iss.Host {
 				r.URL.Scheme = base.Scheme
 				r.URL.Host = base.Host
-				r.Host = base.Host
-				// Preserve original Host for virtual hosts if needed
-				if r.Header.Get("Host") == "" {
-					r.Header.Set("Host", iss.Host)
-				}
+				// Dial the in-cluster service, but keep the public issuer Host
+				// and scheme so the discovery document names browser-reachable endpoints.
+				r.Host = iss.Host
+				r.Header.Set("X-Forwarded-Proto", iss.Scheme)
+				r.Header.Set("X-Forwarded-Host", iss.Host)
 			}
 			return transport.RoundTrip(r)
 		}),

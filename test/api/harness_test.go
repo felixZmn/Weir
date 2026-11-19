@@ -21,11 +21,13 @@ import (
 )
 
 type harness struct {
-	Pool   *pgxpool.Pool
-	Store  *store.Store
-	OIDC   *testOIDC
-	Server *httptest.Server
-	Aud    string
+	Pool     *pgxpool.Pool
+	Store    *store.Store
+	OIDC     *testOIDC
+	Server   *httptest.Server
+	Aud      string
+	Verifier *auth.Verifier
+	Bridge   *feedbridge.Bridge
 }
 
 func startHarness(t *testing.T) *harness {
@@ -147,9 +149,11 @@ func startHarness(t *testing.T) *harness {
 		Client:    fake.NewClientBuilder().WithScheme(scheme).Build(),
 		Namespace: "test",
 	}
-	srv := httptest.NewServer(httpserver.NewRouter(httpserver.Deps{Store: st, Verifier: v, Bridge: bridge}))
+	srv := httptest.NewServer(httpserver.NewRouter(httpserver.Deps{
+		Store: st, Verifier: v, Bridge: bridge, Issuer: oidc.Issuer, Audience: aud,
+	}))
 	t.Cleanup(srv.Close)
-	return &harness{Pool: pool, Store: st, OIDC: oidc, Server: srv, Aud: aud}
+	return &harness{Pool: pool, Store: st, OIDC: oidc, Server: srv, Aud: aud, Verifier: v, Bridge: bridge}
 }
 
 func (h *harness) do(t *testing.T, method, path, sub, body string, opts ...func(*jwt.Claims)) *http.Response {
