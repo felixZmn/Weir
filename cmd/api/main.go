@@ -73,6 +73,10 @@ func main() {
 			os.Exit(1)
 		}
 	} else {
+		// client-go treats QPS 0 as 5 requests/second. A library import creates one
+		// Feed per address and would stall behind that limit. A negative QPS
+		// disables the client limiter; apiserver priority and fairness still applies.
+		cfg.QPS = -1
 		c, err = client.New(cfg, client.Options{Scheme: scheme})
 		if err != nil {
 			slog.Error("kubernetes client", "err", err)

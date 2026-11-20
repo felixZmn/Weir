@@ -38,6 +38,7 @@ func NewRouter(d Deps) http.Handler {
 	me := &handlers.Me{Store: d.Store}
 	subs := &handlers.Subscriptions{Store: d.Store, Bridge: d.Bridge}
 	folders := &handlers.Folders{Store: d.Store}
+	opmlh := &handlers.OPML{Store: d.Store, Bridge: d.Bridge}
 	articles := &handlers.Articles{Store: d.Store}
 	syncCreds := &handlers.SyncCredentials{Store: d.Store}
 	gr := &greader.API{Store: d.Store, Bridge: d.Bridge}
@@ -72,6 +73,10 @@ func NewRouter(d Deps) http.Handler {
 		pr.Method(http.MethodGet, "/v1/sync-credentials", Metrics("/v1/sync-credentials", http.HandlerFunc(syncCreds.List)))
 		pr.Method(http.MethodPost, "/v1/sync-credentials", Metrics("/v1/sync-credentials", http.HandlerFunc(syncCreds.Create)))
 		pr.Method(http.MethodDelete, "/v1/sync-credentials/{id}", Metrics("/v1/sync-credentials/{id}", http.HandlerFunc(syncCreds.Delete)))
+
+		pr.Method(http.MethodGet, "/v1/opml", Metrics("/v1/opml", http.HandlerFunc(opmlh.Export)))
+		pr.Method(http.MethodPost, "/v1/opml/preview", Metrics("/v1/opml/preview", http.HandlerFunc(opmlh.Preview)))
+		pr.Method(http.MethodPost, "/v1/opml/import", Metrics("/v1/opml/import", http.HandlerFunc(opmlh.Import)))
 	})
 
 	var origins []string

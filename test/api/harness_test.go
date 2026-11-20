@@ -16,7 +16,9 @@ import (
 	"github.com/felix/weir/internal/store"
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/jackc/pgx/v5/pgxpool"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -205,6 +207,20 @@ func (h *harness) doRaw(t *testing.T, method, path, authHeader, body string) *ht
 		t.Fatal(err)
 	}
 	return resp
+}
+
+// feedPresent reports whether a Feed named name exists in the test namespace and is not deleting.
+func feedPresent(t *testing.T, h *harness, name string) bool {
+	t.Helper()
+	var feed weirv1a1.Feed
+	err := h.Bridge.Client.Get(context.Background(), types.NamespacedName{Namespace: "test", Name: name}, &feed)
+	if apierrors.IsNotFound(err) {
+		return false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return feed.DeletionTimestamp == nil
 }
 
 func readBody(t *testing.T, resp *http.Response) string {

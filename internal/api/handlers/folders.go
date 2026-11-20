@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/felix/weir/internal/api/auth"
 	"github.com/felix/weir/internal/store"
@@ -99,9 +100,31 @@ func (h *Folders) Patch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	f, err := h.Store.RenameFolder(r.Context(), p.UserID, id, body.Name)
+	existing, err := h.Store.GetFolderByIDForUser(r.Context(), p.UserID, id)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	if existing == nil {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "name required")
+		return
+	}
+	if utf8.RuneCountInString(name) > 200 && name != existing.Name {
+		writeError(w, http.StatusBadRequest, "name is too long")
+		return
+	}
+	f, err := h.Store.RenameFolder(r.Context(), p.UserID, id, name)
+	if err != nil {
+		if err.Error() == "name required" || err.Error() == "name already used" {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	if f == nil {

@@ -38,3 +38,4 @@ kubeconfig*
 
 # Tooling
 .golangci-lint-cache/
+*.log

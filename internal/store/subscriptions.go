@@ -218,3 +218,179 @@ func (s *Store) CountSubscriptionsByUser(ctx context.Context, userID uuid.UUID) 
 	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM subscriptions WHERE user_id = $1`, userID).Scan(&n)
 	return n, err
 }
+
+// SubscriptionPatch names the columns a caller is changing.
+// An empty title or website stores NULL. A nil FolderID unfiles the feed.
+type SubscriptionPatch struct {
+	TitleSet      bool
+	Title         string
+	WebsiteSet    bool
+	Website       string
+	FolderSet     bool
+	FolderID      *uuid.UUID
+	URLSet        bool
+	URL           string
+	NormalizedURL string
+	FeedName      string
+}
+
+// UpdateSubscription applies the marked columns in one transaction.
+// A new normalized URL already stored for this user returns "already followed" and rolls back.
+func (s *Store) UpdateSubscription(ctx context.Context, userID, id uuid.UUID, patch SubscriptionPatch) (*Subscription, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	row := tx.QueryRow(ctx, `
+SELECT `+subscriptionCols+`
+FROM subscriptions WHERE id = $1 AND user_id = $2
+FOR UPDATE
+`, id, userID)
+	current, err := scanSubscription(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	url := current.URL
+	normalized := current.NormalizedURL
+	feedName := current.FeedName
+	if patch.URLSet && patch.NormalizedURL != current.NormalizedURL {
+		var n int
+		if err := tx.QueryRow(ctx, `
+SELECT COUNT(*) FROM subscriptions
+WHERE user_id = $1 AND normalized_url = $2 AND id <> $3
+`, userID, patch.NormalizedURL, id).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			return nil, errors.New("already followed")
+		}
+	}
+	if patch.URLSet {
+		url = patch.URL
+		normalized = patch.NormalizedURL
+		feedName = patch.FeedName
+	}
+
+	title := current.Title
+	if patch.TitleSet {
+		title = nil
+		if trimmed := strings.TrimSpace(patch.Title); trimmed != "" {
+			title = &trimmed
+		}
+	}
+	website := current.Website
+	if patch.WebsiteSet {
+		website = nil
+		if trimmed := strings.TrimSpace(patch.Website); trimmed != "" {
+			website = &trimmed
+		}
+	}
+	folderID := current.FolderID
+	if patch.FolderSet {
+		folderID = patch.FolderID
+	}
+
+	updated, err := scanSubscription(tx.QueryRow(ctx, `
+UPDATE subscriptions
+SET url = $3, normalized_url = $4, feed_name = $5, folder_id = $6, title = $7, website = $8
+WHERE id = $1 AND user_id = $2
+RETURNING `+subscriptionCols+`
+`, id, userID, url, normalized, feedName, folderID, title, website))
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// ImportFeed is one feed added by an OPML confirm.
+type ImportFeed struct {
+	URL           string
+	NormalizedURL string
+	FeedName      string
+	Title         *string
+	Website       *string
+	Folder        string
+}
+
+// ImportLibrary inserts folders and feeds in one transaction.
+// A normalized URL this user already follows returns "import did not complete".
+func (s *Store) ImportLibrary(ctx context.Context, userID uuid.UUID, folderNames []string, feeds []ImportFeed) (foldersCreated, feedsAdded int, err error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	names := make([]string, 0, len(folderNames)+len(feeds))
+	seenName := map[string]bool{}
+	addName := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" || seenName[name] {
+			return
+		}
+		seenName[name] = true
+		names = append(names, name)
+	}
+	for _, name := range folderNames {
+		addName(name)
+	}
+	for _, feed := range feeds {
+		addName(feed.Folder)
+	}
+
+	folderIDs := map[string]uuid.UUID{}
+	for _, name := range names {
+		var id uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT id FROM folders WHERE user_id = $1 AND name = $2`, userID, name).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			id = uuid.New()
+			if _, err := tx.Exec(ctx, `
+INSERT INTO folders (id, user_id, name, created_at, updated_at)
+VALUES ($1, $2, $3, NOW(), NOW())
+`, id, userID, name); err != nil {
+				return 0, 0, err
+			}
+			foldersCreated++
+		} else if err != nil {
+			return 0, 0, err
+		}
+		folderIDs[name] = id
+	}
+
+	for _, feed := range feeds {
+		var existing uuid.UUID
+		err := tx.QueryRow(ctx, `
+SELECT id FROM subscriptions WHERE user_id = $1 AND normalized_url = $2
+`, userID, feed.NormalizedURL).Scan(&existing)
+		if err == nil {
+			return 0, 0, errors.New("import did not complete")
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, 0, err
+		}
+		var folderID *uuid.UUID
+		if id, ok := folderIDs[strings.TrimSpace(feed.Folder)]; ok && strings.TrimSpace(feed.Folder) != "" {
+			folderID = &id
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO subscriptions (id, user_id, url, normalized_url, feed_name, folder_id, title, website, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+`, uuid.New(), userID, feed.URL, feed.NormalizedURL, feed.FeedName, folderID, feed.Title, feed.Website); err != nil {
+			return 0, 0, err
+		}
+		feedsAdded++
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, 0, err
+	}
+	return foldersCreated, feedsAdded, nil
+}

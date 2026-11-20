@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Modal, Select, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { api, apiErrorMessage, type Folder } from '../api/client'
+import { api, apiErrorMessage, type Folder, type Subscription } from '../api/client'
 
 export function CreateFolderDialog({
   opened,
@@ -109,7 +109,7 @@ export function RenameFolderDialog({
     if (!folder) return
     try {
       await api.renameFolder(folder.id, name.trim())
-      notifications.show({ message: 'Folder renamed' })
+      notifications.show({ message: 'Folder updated' })
       onRenamed()
       onClose()
     } catch (err) {
@@ -117,13 +117,13 @@ export function RenameFolderDialog({
     }
   }
   return (
-    <Modal opened={folder != null} onClose={onClose} title="Rename folder">
+    <Modal opened={folder != null} onClose={onClose} title="Edit folder">
       <TextInput label="Name" value={name} onChange={(event) => setName(event.currentTarget.value)} error={error} />
       <Button mt="md" mr="sm" variant="default" onClick={onClose}>
         Cancel
       </Button>
       <Button mt="md" onClick={() => void submit()}>
-        Rename
+        Save
       </Button>
     </Modal>
   )
@@ -164,6 +164,66 @@ export function MoveFeedDialog({
       </Button>
       <Button mt="md" ml="sm" variant="default" onClick={onClose}>
         Cancel
+      </Button>
+    </Modal>
+  )
+}
+
+export function EditFeedDialog({
+  subscription,
+  folders,
+  onClose,
+  onSaved,
+}: {
+  subscription: Subscription | null
+  folders: Folder[]
+  onClose: () => void
+  onSaved: (subscription: Subscription) => void
+}) {
+  const [name, setName] = useState(subscription?.title ?? '')
+  const [url, setUrl] = useState(subscription?.url ?? '')
+  const [website, setWebsite] = useState(subscription?.website ?? '')
+  const [folderId, setFolderId] = useState(subscription?.folderId ?? '')
+  const [error, setError] = useState('')
+  async function submit() {
+    if (!subscription) return
+    try {
+      const updated = await api.patchSubscription(subscription.id, {
+        title: name.trim(),
+        url: url.trim(),
+        website: website.trim(),
+        folderId: folderId ? folderId : null,
+      })
+      notifications.show({ message: 'Feed updated' })
+      onSaved(updated)
+      onClose()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    }
+  }
+  return (
+    <Modal opened={subscription != null} onClose={onClose} title="Edit feed">
+      <TextInput
+        label="Name"
+        description="Leave empty to use the address"
+        value={name}
+        onChange={(event) => setName(event.currentTarget.value)}
+      />
+      <TextInput mt="sm" label="Feed address" value={url} onChange={(event) => setUrl(event.currentTarget.value)} />
+      <TextInput mt="sm" label="Site address" value={website} onChange={(event) => setWebsite(event.currentTarget.value)} />
+      <Select
+        mt="sm"
+        label="Folder"
+        value={folderId}
+        onChange={(value) => setFolderId(value ?? '')}
+        data={[{ value: '', label: 'Unfiled' }, ...folders.map((folder) => ({ value: folder.id, label: folder.name }))]}
+      />
+      {error ? <p role="alert">{error}</p> : null}
+      <Button mt="md" mr="sm" variant="default" onClick={onClose}>
+        Cancel
+      </Button>
+      <Button mt="md" onClick={() => void submit()}>
+        Save
       </Button>
     </Modal>
   )

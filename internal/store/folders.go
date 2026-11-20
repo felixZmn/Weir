@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Folder is a flat per-user subscription grouping.
@@ -116,6 +117,10 @@ RETURNING id, user_id, name, created_at, updated_at
 		return nil, nil
 	}
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, errors.New("name already used")
+		}
 		return nil, err
 	}
 	return &f, nil

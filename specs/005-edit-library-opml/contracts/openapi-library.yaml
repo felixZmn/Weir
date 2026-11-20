@@ -1,0 +1,334 @@
+openapi: 3.0.3
+info:
+  title: Weir library edit and OPML
+  version: 0.1.0
+  description: |
+    Delta on the signed-in API for folder rename limits, feed edit, and
+    OPML import and export. Subscribe, unsubscribe, folder delete, and
+    article routes stay as they are. The sync API gains no OPML method.
+    Outline rules are in ./opml.md. Column rules are in ../data-model.md.
+servers:
+  - url: /
+paths:
+  /v1/folders/{id}:
+    patch:
+      operationId: renameFolder
+      summary: Rename the caller's folder
+      description: |
+        Body is `{ "name" }`. Trim the name. Empty is 400 `name required`.
+        Longer than 200 Unicode code points is 400 `name is too long`,
+        except when the trimmed name equals the stored name, which returns
+        200 and leaves the name in place. A different folder of this user
+        with the same trimmed name is 400 `name already used`.
+        A missing id and another user's id are 404 `not found`.
+        Feeds in the folder stay in the folder.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FolderName"
+      responses:
+        "200":
+          description: Folder after the save
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Folder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/subscriptions/{id}:
+    patch:
+      operationId: patchSubscription
+      summary: Change the caller's feed details
+      description: |
+        Partial update. Omitted fields stay as stored, so `{ "folderId" }`
+        still only moves the feed. The reader Edit dialog sends `title`,
+        `url`, `website`, and `folderId` together.
+        Included `title` or `website` of `""` or null clears that column.
+        Included `title` longer than 200 Unicode code points is 400
+        `title is too long`. Included `website` that is not an absolute
+        http(s) URL is 400 `invalid website`. Included `url` follows the
+        address transition in ../data-model.md. A normalized URL this
+        caller already follows on a different subscription is 409
+        `already followed`. `folderId` null or `""` unfiles the feed.
+        Any rejection writes none of the columns. A missing subscription
+        and another user's subscription are 404 `not found`.
+        A new normalized URL ensures that Feed before the row commits and
+        deletes the previous Feed when nobody follows it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscriptionPatch"
+      responses:
+        "200":
+          description: Subscription after the save
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "500":
+          description: Feed ensure failed after validation. See data-model.md for when the row has already committed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/opml:
+    get:
+      operationId: exportOpml
+      summary: Download the caller's library as OPML 2.0
+      description: |
+        One document for this caller only, including empty folders.
+        Shape and label rules are in ./opml.md. An empty library is 200
+        with an empty body element. No fetch is performed.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OPML 2.0 file
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment; filename="weir-subscriptions.opml"
+          content:
+            text/x-opml:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+  /v1/opml/preview:
+    post:
+      operationId: previewOpml
+      summary: Summarize an OPML file without writing
+      description: |
+        Raw OPML bytes, at most 1,048,576 bytes. Over that size is 400
+        `file is larger than 1 MB`. A body that is not an `opml` document
+        is 400 `file is not an OPML subscription list`. More than 2,000
+        outlines with a feed address is 400 `file has more than 2000 feeds`.
+        A document that yields no feeds and no folders is 400
+        `file contains no feeds and no folders`.
+        Success writes nothing and returns counts plus the plan Confirm
+        will post. Outline rules are in ./opml.md.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+          text/xml:
+            schema:
+              type: string
+          text/x-opml:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: Counts and the plan to confirm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpmlPreview"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /v1/opml/import:
+    post:
+      operationId: importOpml
+      summary: Add the confirmed plan to the caller's library
+      description: |
+        JSON plan from preview, at most 2,097,152 bytes. Applies the
+        transaction in ../data-model.md. Does not fetch. Does not remove
+        or rewrite an existing subscription. A plan feed this caller
+        already follows rolls the transaction back with 409
+        `import did not complete`. Validation failures are 400 and write
+        nothing. EnsureFeed runs before the transaction. If it fails, the
+        response is 500 `feed ensure failed`, no folder or subscription
+        from this confirm is kept, and a Feed this attempt created is
+        deleted when nobody follows that address.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpmlPlan"
+      responses:
+        "200":
+          description: What was added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpmlImportResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: JSON error message safe to show in a dialog
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    FolderName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    Folder:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    SubscriptionPatch:
+      type: object
+      description: Every property is optional. Omitted properties are left unchanged.
+      properties:
+        title:
+          type: string
+          nullable: true
+        url:
+          type: string
+        website:
+          type: string
+          nullable: true
+        folderId:
+          type: string
+          format: uuid
+          nullable: true
+    Subscription:
+      type: object
+      required: [id, url, normalizedUrl, feedName, folderId]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        normalizedUrl:
+          type: string
+        feedName:
+          type: string
+        folderId:
+          type: string
+          format: uuid
+          nullable: true
+        title:
+          type: string
+        website:
+          type: string
+        createdAt:
+          type: string
+    OpmlFeed:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+        title:
+          type: string
+        website:
+          type: string
+        folder:
+          type: string
+    OpmlPlan:
+      type: object
+      required: [folders, feeds]
+      properties:
+        folders:
+          type: array
+          items:
+            type: string
+        feeds:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: "#/components/schemas/OpmlFeed"
+    OpmlPreview:
+      type: object
+      required: [feedsToAdd, feedsAlreadyFollowed, foldersToCreate, outlinesSkipped, plan]
+      properties:
+        feedsToAdd:
+          type: integer
+          minimum: 0
+        feedsAlreadyFollowed:
+          type: integer
+          minimum: 0
+        foldersToCreate:
+          type: integer
+          minimum: 0
+        outlinesSkipped:
+          type: integer
+          minimum: 0
+        plan:
+          $ref: "#/components/schemas/OpmlPlan"
+    OpmlImportResult:
+      type: object
+      required: [feedsAdded, foldersCreated]
+      properties:
+        feedsAdded:
+          type: integer
+          minimum: 0
+        foldersCreated:
+          type: integer
+          minimum: 0

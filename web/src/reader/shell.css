@@ -34,6 +34,8 @@ textarea {
 }
 
 .shell-header {
+  position: relative;
+  z-index: 250;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -55,6 +57,67 @@ textarea {
 
 .account-button {
   margin-right: -4px;
+}
+
+.shell[data-shell='narrow'] .shell-header {
+  padding-left: 12px;
+}
+
+.shell[data-shell='medium'] .shell-header {
+  padding-left: 12px;
+}
+
+.shell[data-shell='medium'] .library-button {
+  width: 40px;
+  height: 40px;
+  margin-right: 16px;
+}
+
+.opml-lead {
+  margin: 0 0 16px;
+  color: #5c564e;
+  line-height: 1.45;
+}
+
+.opml-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.opml-stat {
+  background: #f6f1e7;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.opml-stat strong {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.opml-stat span {
+  color: #5c564e;
+  font-size: 0.85rem;
+}
+
+.opml-folders {
+  margin: 12px 0 0;
+  color: #5c564e;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.opml-error {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8ebe6;
+  color: #8c412e;
+  line-height: 1.4;
 }
 
 .account-menu-name {
@@ -136,9 +199,23 @@ textarea {
   overflow: auto;
 }
 
+.nav-drawer-overlay {
+  inset: 48px 0 0 0;
+}
+
+.nav-drawer-inner {
+  top: 48px;
+}
+
 .nav-drawer-content {
   display: flex;
   flex-direction: column;
+  height: 100%;
+  border-radius: 0;
+}
+
+.nav-drawer-content > div {
+  height: 100% !important;
 }
 
 .nav-drawer-body {
@@ -179,6 +256,14 @@ textarea {
   border-radius: 8px;
   padding: 8px 10px;
   text-align: left;
+}
+
+.tree-button > svg,
+.tree-row > button.grow > svg,
+.row-meta > svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
 }
 
 .tree-button[aria-current='page'],
@@ -252,7 +337,7 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 16px 4px 12px;
+  padding: 16px 0 12px;
   background: #f6f1e7;
 }
 
@@ -276,6 +361,12 @@ textarea {
   white-space: nowrap;
   max-width: 100%;
   min-width: 0;
+}
+
+.tree-row > button.grow > .name-line,
+.row-meta > .name-line {
+  flex: 1;
+  max-width: none;
 }
 
 .article-row {

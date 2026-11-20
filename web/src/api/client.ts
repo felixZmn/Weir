@@ -36,6 +36,15 @@ export type Me = {
   subscriptionCount: number
   folderCount: number
 }
+export type OpmlFeed = { url: string; title?: string; website?: string; folder?: string }
+export type OpmlPlan = { folders: string[]; feeds: OpmlFeed[] }
+export type OpmlPreview = {
+  feedsToAdd: number
+  feedsAlreadyFollowed: number
+  foldersToCreate: number
+  outlinesSkipped: number
+  plan: OpmlPlan
+}
 export type ArticleQuery = {
   unread?: boolean
   starred?: boolean
@@ -111,6 +120,33 @@ export const api = {
   moveSubscription: (id: string, folderId: string | null) =>
     send(`/v1/subscriptions/${id}`, { method: 'PATCH', body: JSON.stringify({ folderId }) }).then((r) =>
       read<Subscription>(r),
+    ),
+  patchSubscription: (
+    id: string,
+    body: { title: string; url: string; website: string; folderId: string | null },
+  ) =>
+    send(`/v1/subscriptions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }).then((r) =>
+      read<Subscription>(r),
+    ),
+  exportOpml: async () => {
+    const res = await send('/v1/opml')
+    if (!res.ok) throw new ApiError(res.status, await res.text())
+    return res.blob()
+  },
+  previewOpml: async (file: Blob) => {
+    if (file.size > 1_048_576) {
+      throw new ApiError(400, JSON.stringify({ error: 'file is larger than 1 MB' }))
+    }
+    const res = await send('/v1/opml/preview', {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/xml' },
+    })
+    return read<OpmlPreview>(res)
+  },
+  importOpml: (plan: OpmlPlan) =>
+    send('/v1/opml/import', { method: 'POST', body: JSON.stringify(plan) }).then((r) =>
+      read<{ feedsAdded: number; foldersCreated: number }>(r),
     ),
   deleteSubscription: (id: string) =>
     send(`/v1/subscriptions/${id}`, { method: 'DELETE' }).then((r) => read<void>(r)),

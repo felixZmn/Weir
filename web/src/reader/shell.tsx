@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Drawer } from '@mantine/core'
+import { BooksIcon } from '@phosphor-icons/react'
 import { useDisclosure } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
@@ -80,6 +81,7 @@ export function Shell() {
 
   function onSmartView(view: SmartView) {
     replace({ view, feed: null, folder: null, filter: 'all', article: null })
+    nav.close()
   }
 
   function onSelectFeed(id: string) {
@@ -138,11 +140,17 @@ export function Shell() {
   const showReader = breakpoint !== 'narrow' || Boolean(selection.article)
 
   return (
-    <div className="shell">
+    <div className="shell" data-shell={breakpoint}>
       <header className="shell-header">
         {breakpoint !== 'wide' && (
-          <button type="button" className="header-button" onClick={nav.open}>
-            Navigation
+          <button
+            type="button"
+            className="icon-button library-button"
+            aria-label="Library"
+            aria-expanded={navOpen}
+            onClick={nav.toggle}
+          >
+            <BooksIcon weight="regular" aria-hidden />
           </button>
         )}
         <strong>Weir</strong>
@@ -159,6 +167,7 @@ export function Shell() {
               onSmartView={onSmartView}
               onSelectFeed={onSelectFeed}
               onSelectFolder={onSelectFolder}
+              onFeedAddressChanged={(id) => replace({ ...selection, feed: id, folder: null, article: null })}
             />
           </div>
         )}
@@ -194,9 +203,17 @@ export function Shell() {
       <Drawer
         opened={navOpen}
         onClose={nav.close}
-        title="Navigation"
         position="left"
-        classNames={{ content: 'nav-drawer-content', body: 'nav-drawer-body' }}
+        radius={0}
+        size="320px"
+        padding={0}
+        withCloseButton={false}
+        classNames={{
+          overlay: 'nav-drawer-overlay',
+          inner: 'nav-drawer-inner',
+          content: 'nav-drawer-content',
+          body: 'nav-drawer-body',
+        }}
       >
         <LibraryNav
           selection={selection}
@@ -205,6 +222,7 @@ export function Shell() {
           onSmartView={onSmartView}
           onSelectFeed={onSelectFeed}
           onSelectFolder={onSelectFolder}
+          onFeedAddressChanged={(id) => replace({ ...selection, feed: id, folder: null, article: null })}
         />
       </Drawer>
     </div>

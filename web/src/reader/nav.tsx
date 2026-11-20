@@ -7,7 +7,7 @@ import { api, apiErrorMessage, type Folder, type Subscription } from '../api/cli
 import { feedLabel } from '../lib/feed-label'
 import { readExpanded, writeExpanded } from '../lib/presentation'
 import type { Selection, SmartView } from '../lib/selection'
-import { AddFeedDialog, ConfirmDialog, CreateFolderDialog, MoveFeedDialog, RenameFolderDialog } from './folder-feed-dialogs'
+import { AddFeedDialog, ConfirmDialog, CreateFolderDialog, EditFeedDialog, MoveFeedDialog, RenameFolderDialog } from './folder-feed-dialogs'
 
 const smartViews: { id: SmartView; label: string; icon: typeof RssIcon }[] = [
   { id: 'all', label: 'All articles', icon: ListBulletsIcon },
@@ -54,6 +54,7 @@ export function LibraryNav({
   onSmartView,
   onSelectFeed,
   onSelectFolder,
+  onFeedAddressChanged,
 }: {
   selection: Selection
   folders: Folder[]
@@ -61,11 +62,13 @@ export function LibraryNav({
   onSmartView: (view: SmartView) => void
   onSelectFeed: (id: string) => void
   onSelectFolder: (id: string) => void
+  onFeedAddressChanged: (id: string) => void
 }) {
   const client = useQueryClient()
   const [createFolder, setCreateFolder] = useState(false)
   const [addFeed, setAddFeed] = useState<string | null | false>(false)
   const [rename, setRename] = useState<Folder | null>(null)
+  const [editFeed, setEditFeed] = useState<Subscription | null>(null)
   const [move, setMove] = useState<string | null>(null)
   const [deleteFolder, setDeleteFolder] = useState<Folder | null>(null)
   const [unsubscribe, setUnsubscribe] = useState<Subscription | null>(null)
@@ -78,6 +81,7 @@ export function LibraryNav({
     void client.invalidateQueries({ queryKey: ['folders'] })
     void client.invalidateQueries({ queryKey: ['subscriptions'] })
     void client.invalidateQueries({ queryKey: ['articles'] })
+    void client.invalidateQueries({ queryKey: ['article'] })
   }
 
   function toggle(id: string) {
@@ -105,6 +109,7 @@ export function LibraryNav({
               label={item.label}
               selected={selection.feed === item.subscription.id}
               onSelect={() => onSelectFeed(item.subscription.id)}
+              onEdit={() => setEditFeed(item.subscription)}
               onMove={() => setMove(item.subscription.id)}
               onUnsubscribe={() => setUnsubscribe(item.subscription)}
             />
@@ -137,7 +142,7 @@ export function LibraryNav({
                   </button>
                   <FolderMenu
                     onAdd={() => setAddFeed(folder.id)}
-                    onRename={() => setRename(folder)}
+                    onEdit={() => setRename(folder)}
                     onDelete={() => setDeleteFolder(folder)}
                   />
                 </div>
@@ -151,6 +156,7 @@ export function LibraryNav({
                         label={item.label}
                         selected={selection.feed === item.subscription.id}
                         onSelect={() => onSelectFeed(item.subscription.id)}
+                        onEdit={() => setEditFeed(item.subscription)}
                         onMove={() => setMove(item.subscription.id)}
                         onUnsubscribe={() => setUnsubscribe(item.subscription)}
                       />
@@ -167,6 +173,7 @@ export function LibraryNav({
                   label={item.label}
                   selected={selection.feed === item.subscription.id}
                   onSelect={() => onSelectFeed(item.subscription.id)}
+                  onEdit={() => setEditFeed(item.subscription)}
                   onMove={() => setMove(item.subscription.id)}
                   onUnsubscribe={() => setUnsubscribe(item.subscription)}
                 />
@@ -196,6 +203,17 @@ export function LibraryNav({
         }}
       />
       <RenameFolderDialog key={rename?.id ?? 'rename'} folder={rename} onClose={() => setRename(null)} onRenamed={refresh} />
+      <EditFeedDialog
+        key={editFeed?.id ?? 'edit-feed'}
+        subscription={editFeed}
+        folders={folders}
+        onClose={() => setEditFeed(null)}
+        onSaved={(updated) => {
+          const previous = editFeed?.feedName
+          refresh()
+          if (previous && updated.feedName !== previous) onFeedAddressChanged(updated.id)
+        }}
+      />
       <MoveFeedDialog subscriptionId={move} folders={folders} onClose={() => setMove(null)} onMoved={refresh} />
       <ConfirmDialog
         opened={deleteFolder != null}
@@ -243,7 +261,7 @@ export function LibraryNav({
   )
 }
 
-function FolderMenu({ onAdd, onRename, onDelete }: { onAdd: () => void; onRename: () => void; onDelete: () => void }) {
+function FolderMenu({ onAdd, onEdit, onDelete }: { onAdd: () => void; onEdit: () => void; onDelete: () => void }) {
   return (
     <Menu trapFocus>
       <Menu.Target>
@@ -253,7 +271,7 @@ function FolderMenu({ onAdd, onRename, onDelete }: { onAdd: () => void; onRename
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item onClick={onAdd}>Add feed</Menu.Item>
-        <Menu.Item onClick={onRename}>Rename</Menu.Item>
+        <Menu.Item onClick={onEdit}>Edit</Menu.Item>
         <Menu.Item onClick={onDelete}>Delete</Menu.Item>
       </Menu.Dropdown>
     </Menu>
@@ -265,6 +283,7 @@ function FeedRow({
   selected,
   nested = false,
   onSelect,
+  onEdit,
   onMove,
   onUnsubscribe,
 }: {
@@ -272,6 +291,7 @@ function FeedRow({
   selected: boolean
   nested?: boolean
   onSelect: () => void
+  onEdit: () => void
   onMove: () => void
   onUnsubscribe: () => void
 }) {
@@ -287,6 +307,7 @@ function FeedRow({
           </button>
         </Menu.Target>
         <Menu.Dropdown>
+          <Menu.Item onClick={onEdit}>Edit</Menu.Item>
           <Menu.Item onClick={onMove}>Move</Menu.Item>
           <Menu.Item onClick={onUnsubscribe}>Unsubscribe</Menu.Item>
         </Menu.Dropdown>

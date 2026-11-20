@@ -22,7 +22,7 @@ test('csp allows the reader chrome', async ({ page }) => {
   })
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 320, height: 700 })
-  await page.getByRole('button', { name: 'Navigation' }).click()
+  await page.getByRole('button', { name: 'Library' }).click()
   await page.getByRole('button', { name: 'Create folder' }).click()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)

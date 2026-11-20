@@ -39,8 +39,8 @@ are serif.
 | Width | What is visible | Navigation |
 |-------|-----------------|------------|
 | ≥1280px | Navigation (280px), list (400px), reader (the rest) | Tree is the left column |
-| 768px–1279px | Icon rail (64px), list (360px), reader (the rest; about 344px at 768px) | Rail shows All, Unread, Starred. The header button named Navigation opens the folder and feed tree in a drawer. Opening or closing the drawer does not change selection |
-| <768px | One view, full width, no horizontal scroll | The same header button, Navigation, opens the tree in a drawer. The list is the primary view. An article replaces it. Back removes the article and restores list scroll, filter, and selection |
+| 768px–1279px | Icon rail (64px), list (360px), reader (the rest; about 344px at 768px) | Rail shows All, Unread, Starred. The header button named Library opens the folder and feed tree in a drawer. Opening or closing the drawer does not change selection |
+| <768px | One view, full width, no horizontal scroll | The same header button, Library, opens the tree in a drawer. The list is the primary view. An article replaces it. Back removes the article and restores list scroll, filter, and selection |
 
 The navigation, rail, and list columns are fixed at those widths and do not
 shrink. The reader is `minmax(0, 1fr)`, so it takes the remainder and the
