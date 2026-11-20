@@ -42,6 +42,16 @@ spec:
               value: {{ .Values.operator.ssrfAllowCIDRs | quote }}
             - name: WEIR_SSRF_ALLOW_HOSTS
               value: {{ .Values.operator.ssrfAllowHosts | quote }}
+            - name: WEIR_FETCH_FLOOR
+              value: {{ .Values.operator.fetch.floor | quote }}
+            - name: WEIR_FETCH_CEILING
+              value: {{ .Values.operator.fetch.ceiling | quote }}
+            - name: WEIR_FETCH_DEFAULT
+              value: {{ .Values.operator.fetch.default | quote }}
+            - name: WEIR_FETCH_PER_HOST
+              value: {{ .Values.operator.fetch.perHost | quote }}
+            - name: WEIR_FETCH_MAX_CONCURRENT
+              value: {{ .Values.operator.fetch.maxConcurrent | quote }}
             # PGO-generated Secret (uri = postgres connection string)
             - name: DATABASE_URL
               valueFrom:

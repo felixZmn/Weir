@@ -8,6 +8,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -15,6 +17,7 @@ import (
 	weirv1a1 "github.com/felix/weir/api/v1alpha1"
 	"github.com/felix/weir/internal/controller"
 	"github.com/felix/weir/internal/fetch"
+	"github.com/felix/weir/internal/metrics"
 	"github.com/felix/weir/internal/urlhash"
 )
 
@@ -59,4 +62,328 @@ var _ = Describe("FeedReconciler", func() {
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: ns}, feed)).To(Succeed())
 		Expect(feed.Status.LastFetchTime).NotTo(BeNil())
 	})
+
+	It("leaves a future nextCheckTime untouched", func() {
+		var hits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			_, _ = w.Write([]byte(sampleRSS))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		feedName := ensureFeed(ctx, "sched-future", srv.URL)
+		r := newFeedReconciler(5 * time.Second)
+		_, err := r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+
+		feed := &weirv1a1.Feed{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
+		next := metav1.NewTime(time.Now().Add(10 * time.Minute))
+		prev := metav1.NewTime(time.Now().Add(-time.Hour))
+		feed.Status.NextCheckTime = &next
+		feed.Status.LastFetchTime = &prev
+		Expect(k8sClient.Status().Update(ctx, feed)).To(Succeed())
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
+		stamp := feed.Status.NextCheckTime.Time
+
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hits).To(Equal(0))
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
+		Expect(feed.Status.NextCheckTime.Time.Equal(stamp)).To(BeTrue())
+	})
+
+	It("ignores intervalSeconds and uses the default gap", func() {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(sampleRSS))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		feedName := ensureFeed(ctx, "sched-interval", srv.URL)
+		feed := &weirv1a1.Feed{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
+		sec := int32(300)
+		feed.Spec.IntervalSeconds = &sec
+		Expect(k8sClient.Update(ctx, feed)).To(Succeed())
+
+		r := newFeedReconciler(5 * time.Second)
+		_, err := r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
+		delta := feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time)
+		Expect(delta).To(BeNumerically(">=", 15*time.Minute-time.Second))
+		Expect(delta).To(BeNumerically("<=", 15*time.Minute+15*time.Minute/10+time.Second))
+		Expect(feed.Status.ScheduleReason).To(Equal("On the default schedule"))
+		Expect(feed.Status.ScheduleComment).To(Equal("On the default schedule"))
+		Expect(feed.Status.Schedule).To(MatchRegexp(`^1[56]m`))
+	})
+
+	It("checks a new feed within a minute", func() {
+		var hits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			_, _ = w.Write([]byte(sampleRSS))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		feedName := ensureFeed(ctx, "sched-first", srv.URL)
+		r := newFeedReconciler(5 * time.Second)
+		start := time.Now()
+		_, err := r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(time.Since(start)).To(BeNumerically("<", 60*time.Second))
+		Expect(hits).To(Equal(1))
+	})
+
+	It("fetches once per feed and removes the feed with the last subscription", func() {
+		var hits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			_, _ = w.Write([]byte(sampleRSS))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		feedName := ensureFeed(ctx, "sched-share-a", srv.URL)
+		Expect(k8sClient.Create(ctx, &weirv1a1.Subscription{
+			ObjectMeta: metav1.ObjectMeta{Name: "sched-share-b", Namespace: "default"},
+			Spec:       weirv1a1.SubscriptionSpec{Owner: "ops", URL: srv.URL},
+		})).To(Succeed())
+		reconcileSub(ctx, "sched-share-b", "default")
+
+		r := newFeedReconciler(5 * time.Second)
+		_, err := r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hits).To(Equal(1))
+
+		sub := &weirv1a1.Subscription{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "sched-share-a", Namespace: "default"}, sub)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, sub)).To(Succeed())
+		reconcileSub(ctx, "sched-share-a", "default")
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hits).To(Equal(1))
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})).To(Succeed())
+
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "sched-share-b", Namespace: "default"}, sub)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, sub)).To(Succeed())
+		reconcileSub(ctx, "sched-share-b", "default")
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hits).To(Equal(1))
+		err = k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue())
+	})
+
+	It("counts one outcome per completed check", func() {
+		ctx := context.Background()
+
+		var changedHits int
+		changedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			changedHits++
+			_, _ = w.Write([]byte(sampleRSS))
+		}))
+		DeferCleanup(changedSrv.Close)
+		changedName := ensureFeed(ctx, "sched-changed", changedSrv.URL)
+		r := newFeedReconciler(5 * time.Second)
+		_, err := r.Reconcile(ctx, feedReq(changedName))
+		Expect(err).NotTo(HaveOccurred())
+		before := outcomeCounts()
+		_, err = r.Reconcile(ctx, feedReq(changedName))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "changed")
+
+		var n int
+		modSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			n++
+			if r.Header.Get("If-None-Match") == `"v1"` {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", `"v1"`)
+			_, _ = w.Write([]byte(sampleRSS))
+		}))
+		DeferCleanup(modSrv.Close)
+		modName := ensureFeed(ctx, "sched-304", modSrv.URL)
+		_, err = r.Reconcile(ctx, feedReq(modName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(modName))
+		Expect(err).NotTo(HaveOccurred())
+		forceDue(ctx, modName)
+		before = outcomeCounts()
+		_, err = r.Reconcile(ctx, feedReq(modName))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "unchanged")
+		feed := &weirv1a1.Feed{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: modName, Namespace: "default"}, feed)).To(Succeed())
+		Expect(readyMessage(feed)).To(ContainSubstring("not modified"))
+
+		timeoutSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(2 * time.Second)
+		}))
+		DeferCleanup(timeoutSrv.Close)
+		timeoutName := ensureFeed(ctx, "sched-timeout", timeoutSrv.URL)
+		slow := newFeedReconciler(200 * time.Millisecond)
+		_, err = slow.Reconcile(ctx, feedReq(timeoutName))
+		Expect(err).NotTo(HaveOccurred())
+		before = outcomeCounts()
+		_, err = slow.Reconcile(ctx, feedReq(timeoutName))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "failed")
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: timeoutName, Namespace: "default"}, feed)).To(Succeed())
+		Expect(readyReason(feed)).To(Equal("Timeout"))
+		Expect(readyMessage(feed)).To(ContainSubstring("timed out"))
+
+		retrySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", "7200")
+			w.WriteHeader(http.StatusTooManyRequests)
+		}))
+		DeferCleanup(retrySrv.Close)
+		retryName := ensureFeed(ctx, "sched-429", retrySrv.URL)
+		_, err = r.Reconcile(ctx, feedReq(retryName))
+		Expect(err).NotTo(HaveOccurred())
+		errBefore := errCount("ServerError")
+		before = outcomeCounts()
+		_, err = r.Reconcile(ctx, feedReq(retryName))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "retry_after")
+		Expect(errCount("ServerError")).To(Equal(errBefore))
+
+		asked := time.Now().Add(2 * time.Hour).UTC().Format(http.TimeFormat)
+		srv503 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Retry-After", asked)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		DeferCleanup(srv503.Close)
+		name503 := ensureFeed(ctx, "sched-503-wait", srv503.URL)
+		_, err = r.Reconcile(ctx, feedReq(name503))
+		Expect(err).NotTo(HaveOccurred())
+		errBefore = errCount("ServerError")
+		before = outcomeCounts()
+		_, err = r.Reconcile(ctx, feedReq(name503))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "retry_after")
+		Expect(errCount("ServerError")).To(Equal(errBefore))
+
+		bare503 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		DeferCleanup(bare503.Close)
+		bareName := ensureFeed(ctx, "sched-503", bare503.URL)
+		_, err = r.Reconcile(ctx, feedReq(bareName))
+		Expect(err).NotTo(HaveOccurred())
+		errBefore = errCount("ServerError")
+		before = outcomeCounts()
+		_, err = r.Reconcile(ctx, feedReq(bareName))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "failed")
+		Expect(errCount("ServerError")).To(Equal(errBefore + 1))
+
+		missing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		DeferCleanup(missing.Close)
+		missingName := ensureFeed(ctx, "sched-404", missing.URL)
+		_, err = r.Reconcile(ctx, feedReq(missingName))
+		Expect(err).NotTo(HaveOccurred())
+		unavailBefore := errCount("Unavailable")
+		for i := 0; i < 3; i++ {
+			_, err = r.Reconcile(ctx, feedReq(missingName))
+			Expect(err).NotTo(HaveOccurred())
+			if i < 2 {
+				forceDue(ctx, missingName)
+			}
+		}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: missingName, Namespace: "default"}, feed)).To(Succeed())
+		Expect(readyReason(feed)).To(Equal("Unavailable"))
+		Expect(readyMessage(feed)).To(ContainSubstring("feed address is unavailable"))
+		Expect(errCount("Unavailable")).To(Equal(unavailBefore + 1))
+		Expect(changedHits).To(Equal(1))
+	})
 })
+
+const sampleRSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><item><guid>g1</guid><title>One</title><link>https://example.com/1</link></item></channel></rss>`
+
+func feedReq(name string) ctrl.Request {
+	return ctrl.Request{NamespacedName: types.NamespacedName{Name: name, Namespace: "default"}}
+}
+
+func ensureFeed(ctx context.Context, subName, rawURL string) string {
+	_, feedName, err := urlhash.NameFromURL(rawURL)
+	Expect(err).NotTo(HaveOccurred())
+	Expect(k8sClient.Create(ctx, &weirv1a1.Subscription{
+		ObjectMeta: metav1.ObjectMeta{Name: subName, Namespace: "default"},
+		Spec:       weirv1a1.SubscriptionSpec{Owner: "ops", URL: rawURL},
+	})).To(Succeed())
+	reconcileSub(ctx, subName, "default")
+	return feedName
+}
+
+func newFeedReconciler(timeout time.Duration) *controller.FeedReconciler {
+	cfg := fetch.Defaults()
+	cfg.FetchTimeout = timeout
+	cfg.PerHostInterval = time.Nanosecond
+	fc := fetch.NewClient(cfg)
+	fc.AllowHosts = []string{"127.0.0.1", "localhost"}
+	return &controller.FeedReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Fetch: fc, Cfg: cfg}
+}
+
+func forceDue(ctx context.Context, name string) {
+	feed := &weirv1a1.Feed{}
+	Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, feed)).To(Succeed())
+	past := metav1.NewTime(time.Now().Add(-48 * time.Hour))
+	feed.Status.LastFetchTime = &past
+	feed.Status.NextCheckTime = &past
+	Expect(k8sClient.Status().Update(ctx, feed)).To(Succeed())
+}
+
+func outcomeCounts() map[string]float64 {
+	out := map[string]float64{}
+	for _, k := range []string{"changed", "unchanged", "failed", "retry_after"} {
+		out[k] = testutil.ToFloat64(metrics.FetchOutcomes.WithLabelValues(k))
+	}
+	return out
+}
+
+func expectOne(before map[string]float64, want string) {
+	for _, k := range []string{"changed", "unchanged", "failed", "retry_after"} {
+		delta := testutil.ToFloat64(metrics.FetchOutcomes.WithLabelValues(k)) - before[k]
+		if k == want {
+			Expect(delta).To(Equal(1.0))
+		} else {
+			Expect(delta).To(Equal(0.0))
+		}
+	}
+}
+
+func errCount(reason string) float64 {
+	return testutil.ToFloat64(metrics.FetchErrors.WithLabelValues(reason))
+}
+
+func readyReason(feed *weirv1a1.Feed) string {
+	for _, c := range feed.Status.Conditions {
+		if c.Type == "Ready" {
+			return c.Reason
+		}
+	}
+	return ""
+}
+
+func readyMessage(feed *weirv1a1.Feed) string {
+	for _, c := range feed.Status.Conditions {
+		if c.Type == "Ready" {
+			return c.Message
+		}
+	}
+	return ""
+}

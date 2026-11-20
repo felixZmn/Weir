@@ -22,7 +22,7 @@ func TestArticlesPrivateFlagsAndFilters(t *testing.T) {
 	}
 	feedID := "weir/" + feedName
 	now := time.Now().UTC()
-	if err := h.Store.UpsertItems(context.Background(), []store.Item{{
+	if _, err := h.Store.UpsertItems(context.Background(), []store.Item{{
 		FeedID: feedID, ItemKey: "i1", Title: "One", ContentHTML: "<p>a</p>", PublishedAt: &now,
 	}}); err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func feedIDFor(t *testing.T, raw string) string {
 
 func mustItems(t *testing.T, h *harness, items []store.Item) {
 	t.Helper()
-	if err := h.Store.UpsertItems(context.Background(), items); err != nil {
+	if _, err := h.Store.UpsertItems(context.Background(), items); err != nil {
 		t.Fatal(err)
 	}
 }

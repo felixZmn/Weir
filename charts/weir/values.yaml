@@ -7,7 +7,14 @@ image:
     - name: regcred
 
 operator:
+  # One replica: the per-site fetch gate lives in this process.
   replicaCount: 1
+  fetch:
+    floor: 15m
+    ceiling: 24h
+    default: 15m
+    perHost: 10s
+    maxConcurrent: 8
   resources: {}
   # Comma-separated SSRF allow-lists for lab feeds
   ssrfAllowCIDRs: ""

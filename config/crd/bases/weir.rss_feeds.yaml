@@ -30,6 +30,12 @@ spec:
         - name: LastFetch
           type: date
           jsonPath: .status.lastFetchTime
+        - name: Next
+          type: string
+          jsonPath: .status.nextCheckTime
+        - name: Schedule
+          type: string
+          jsonPath: .status.schedule
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
@@ -49,7 +55,7 @@ spec:
                 intervalSeconds:
                   type: integer
                   minimum: 60
-                  description: Fetch interval; default 900 when unset
+                  description: Ignored by the operator. Retained so existing manifests still apply. Minimum 60.
             status:
               type: object
               properties:
@@ -81,7 +87,46 @@ spec:
                   type: integer
                   format: int32
                   minimum: 0
-                  description: Consecutive fetch/parse failures (drives backoff)
+                  description: Consecutive failed checks
+                consecutiveNotFound:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                quietStreak:
+                  type: integer
+                  format: int32
+                  minimum: 0
+                documentIntervalSeconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                cacheIntervalSeconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                serverWaitSeconds:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                skipHours:
+                  type: integer
+                  format: int32
+                  description: Bit h is UTC hour h
+                skipDays:
+                  type: integer
+                  format: int32
+                  description: Bit 0 is Monday through bit 6 Sunday
+                nextCheckTime:
+                  type: string
+                  format: date-time
+                schedule:
+                  type: string
+                  description: Gap from the last check to the next one, such as 15m47s
+                scheduleComment:
+                  type: string
+                  description: One-sentence reason for the schedule
+                scheduleReason:
+                  type: string
                 conditions:
                   type: array
                   items:

@@ -22,10 +22,19 @@ type Item struct {
 
 // ParseBody detects RSS/Atom/JSON Feed and returns items with stable keys.
 func ParseBody(body []byte) ([]Item, error) {
+	items, _, err := ParseDocument(body)
+	return items, err
+}
+
+// ParseDocument returns items and publisher hints from the same body.
+// Item parsing uses gofeed. Hints are read with encoding/xml so syndication
+// and skip lists are not dropped. A hint scan failure leaves the hints empty
+// and still returns the items.
+func ParseDocument(body []byte) ([]Item, Hints, error) {
 	fp := gofeed.NewParser()
 	feed, err := fp.ParseString(string(body))
 	if err != nil {
-		return nil, fmt.Errorf("parse feed: %w", err)
+		return nil, Hints{}, fmt.Errorf("parse feed: %w", err)
 	}
 	out := make([]Item, 0, len(feed.Items))
 	for _, it := range feed.Items {
@@ -43,7 +52,7 @@ func ParseBody(body []byte) ([]Item, error) {
 			RawGUID:     rawGUID,
 		})
 	}
-	return out, nil
+	return out, scanHints(body), nil
 }
 
 func itemKey(it *gofeed.Item) (key, rawGUID string) {

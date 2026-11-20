@@ -33,7 +33,7 @@ func TestGreaderFeedStreamScopedPagination(t *testing.T) {
 	t1 := now.Add(-2 * time.Hour)
 	t2 := now.Add(-1 * time.Hour)
 	t3 := now
-	if err := h.Store.UpsertItems(context.Background(), []store.Item{
+	if _, err := h.Store.UpsertItems(context.Background(), []store.Item{
 		{FeedID: "weir/" + nameA, ItemKey: "a1", Title: "A1", PublishedAt: &t1},
 		{FeedID: "weir/" + nameA, ItemKey: "a2", Title: "A2", PublishedAt: &t2},
 		{FeedID: "weir/" + nameB, ItemKey: "b1", Title: "B1", PublishedAt: &t3},

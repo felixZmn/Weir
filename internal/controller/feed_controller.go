@@ -2,9 +2,12 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"math"
+	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -15,6 +18,7 @@ import (
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -23,6 +27,7 @@ import (
 	"github.com/felix/weir/internal/metrics"
 	"github.com/felix/weir/internal/parse"
 	"github.com/felix/weir/internal/sanitize"
+	"github.com/felix/weir/internal/schedule"
 	"github.com/felix/weir/internal/store"
 	"github.com/felix/weir/internal/urlhash"
 )
@@ -32,10 +37,12 @@ const feedFinalizer = "weir.rss/feed-finalizer"
 // FeedReconciler fetches feeds and persists items.
 type FeedReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
-	Store  *store.Store
-	Fetch  *fetch.Client
-	Cfg    fetch.Config
+	Scheme   *runtime.Scheme
+	Store    *store.Store
+	Fetch    *fetch.Client
+	Cfg      fetch.Config
+	Gate     *fetch.Gate
+	gateOnce sync.Once
 }
 
 // +kubebuilder:rbac:groups=weir.rss,resources=feeds,verbs=get;list;watch;create;update;patch;delete
@@ -44,7 +51,6 @@ type FeedReconciler struct {
 // +kubebuilder:rbac:groups=weir.rss,resources=subscriptions,verbs=get;list;watch
 
 func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	logger := log.FromContext(ctx)
 	var feed weirv1a1.Feed
 	if err := r.Get(ctx, req.NamespacedName, &feed); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -59,18 +65,24 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		if err := r.Update(ctx, &feed); err != nil {
 			return ctrl.Result{}, err
 		}
+		if feed.Status.LastFetchTime == nil && feed.Status.ScheduleReason == "" {
+			noteSchedule(&feed, schedule.ReasonFirst, time.Time{})
+			if err := r.patchStatus(ctx, &feed); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
 		return ctrl.Result{Requeue: true}, nil
 	}
 
 	normalized, expectName, err := urlhash.NameFromURL(feed.Spec.URL)
 	if err != nil {
-		return r.fail(ctx, &feed, "ParseFailed", err.Error(), false)
+		return r.fail(ctx, &feed, "ParseFailed", err.Error())
 	}
 	if feed.Name != expectName {
-		return r.fail(ctx, &feed, "IdentityMismatch", "feed name must match url hash", false)
+		return r.fail(ctx, &feed, "IdentityMismatch", "feed name must match url hash")
 	}
 	if feed.Status.NormalizedURL != "" && feed.Status.NormalizedURL != normalized {
-		return r.fail(ctx, &feed, "ImmutableURL", "spec.url normalized identity changed", false)
+		return r.fail(ctx, &feed, "ImmutableURL", "spec.url normalized identity changed")
 	}
 
 	subs, err := r.countSubscriptions(ctx, feed.Namespace, normalized)
@@ -78,22 +90,88 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		return ctrl.Result{}, err
 	}
 	if subs == 0 {
-		// Orphan — delete self
 		if err := r.Delete(ctx, &feed); err != nil {
 			return ctrl.Result{}, err
 		}
 		return ctrl.Result{}, nil
 	}
 
-	interval := r.Cfg.DefaultInterval
-	if feed.Spec.IntervalSeconds != nil {
-		sec := *feed.Spec.IntervalSeconds
-		if sec < 60 {
-			sec = 60
+	now := time.Now()
+	if feed.Status.LastFetchTime != nil && feed.Status.NextCheckTime != nil && now.Before(feed.Status.NextCheckTime.Time) {
+		gap := schedule.Format(feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time))
+		comment := feed.Status.ScheduleReason
+		if feed.Status.Schedule != gap || (comment != "" && feed.Status.ScheduleComment != comment) {
+			feed.Status.Schedule = gap
+			if comment != "" {
+				feed.Status.ScheduleComment = comment
+			}
+			if err := r.patchStatus(ctx, &feed); err != nil {
+				return ctrl.Result{}, err
+			}
 		}
-		interval = time.Duration(sec) * time.Second
+		return ctrl.Result{RequeueAfter: time.Until(feed.Status.NextCheckTime.Time)}, nil
+	}
+	if feed.Status.LastFetchTime != nil && feed.Status.NextCheckTime == nil {
+		d := r.decision(&feed)
+		if !d.DueNow && now.Before(d.Next) {
+			when := metav1.NewTime(d.Next)
+			feed.Status.NextCheckTime = &when
+			noteSchedule(&feed, d.Reason, d.Next)
+			if err := r.patchStatus(ctx, &feed); err != nil {
+				return ctrl.Result{}, err
+			}
+			return ctrl.Result{RequeueAfter: time.Until(d.Next)}, nil
+		}
 	}
 
+	host := feedHost(feed.Spec.URL)
+	g := r.gate()
+	if !g.TryStart(host, time.Now()) {
+		feed.Status.ScheduleReason = schedule.ReasonSite
+		feed.Status.ScheduleComment = schedule.ReasonSite
+		if feed.Status.Schedule == "" && feed.Status.LastFetchTime != nil && feed.Status.NextCheckTime != nil {
+			feed.Status.Schedule = schedule.Format(feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time))
+		}
+		if err := r.patchStatus(ctx, &feed); err != nil {
+			return ctrl.Result{}, err
+		}
+		wait := time.Until(g.NextStart(host, time.Now()))
+		if wait < time.Second {
+			wait = time.Second
+		}
+		return ctrl.Result{RequeueAfter: wait}, nil
+	}
+	defer g.Release(host)
+
+	if err := r.check(ctx, &feed, normalized); err != nil {
+		return ctrl.Result{}, err
+	}
+	d := r.decision(&feed)
+	if d.Next.IsZero() {
+		floor := r.Cfg.Floor
+		if floor <= 0 {
+			floor = fetch.Defaults().Floor
+		}
+		d.Next = time.Now().Add(floor)
+		if d.Reason == "" {
+			d.Reason = schedule.ReasonDefault
+		}
+	}
+	when := metav1.NewTime(d.Next)
+	feed.Status.NextCheckTime = &when
+	noteSchedule(&feed, d.Reason, d.Next)
+	if err := r.patchStatus(ctx, &feed); err != nil {
+		return ctrl.Result{}, err
+	}
+	wait := time.Until(d.Next)
+	if wait < time.Second {
+		wait = time.Second
+	}
+	return ctrl.Result{RequeueAfter: wait}, nil
+}
+
+func (r *FeedReconciler) check(ctx context.Context, feed *weirv1a1.Feed, normalized string) error {
+	logger := log.FromContext(ctx)
 	start := time.Now()
 	res, err := r.Fetch.Get(ctx, feed.Spec.URL, feed.Status.ETag, feed.Status.LastModified)
 	metrics.FetchDuration.WithLabelValues(feed.Name).Observe(time.Since(start).Seconds())
@@ -101,68 +179,130 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 	feed.Status.LastFetchTime = &now
 	feed.Status.NormalizedURL = normalized
 	feed.Status.ObservedGeneration = feed.Generation
-
 	if err != nil {
-		reason := reasonFromErr(err)
-		metrics.FetchOutcomes.WithLabelValues("error").Inc()
-		metrics.FetchErrors.WithLabelValues(reason).Inc()
-		feed.Status.ErrorCount++
-		feed.Status.ConsecutiveFails++
-		meta.SetStatusCondition(&feed.Status.Conditions, metav1.Condition{
-			Type:               "Ready",
-			Status:             metav1.ConditionFalse,
-			Reason:             reason,
-			Message:            err.Error(),
-			ObservedGeneration: feed.Generation,
-		})
-		if err := r.patchStatus(ctx, &feed); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{RequeueAfter: r.backoff(feed.Status.ConsecutiveFails)}, nil
+		r.noteFailure(feed, err)
+		return nil
 	}
-
 	if res.NotModified {
-		metrics.FetchOutcomes.WithLabelValues("not_modified").Inc()
-		feed.Status.LastSuccessTime = &now
-		feed.Status.ConsecutiveFails = 0
-		if res.ETag != "" {
-			feed.Status.ETag = res.ETag
-		}
-		if res.LastModified != "" {
-			feed.Status.LastModified = res.LastModified
-		}
-		meta.SetStatusCondition(&feed.Status.Conditions, metav1.Condition{
-			Type:               "Ready",
-			Status:             metav1.ConditionTrue,
-			Reason:             "NotModified",
-			Message:            "conditional GET returned 304",
-			ObservedGeneration: feed.Generation,
-		})
-		if err := r.patchStatus(ctx, &feed); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{RequeueAfter: interval}, nil
+		r.noteNotModified(feed, res)
+		return nil
 	}
-
-	items, err := parse.ParseBody(res.Body)
+	items, hints, err := parse.ParseDocument(res.Body)
 	if err != nil {
-		metrics.FetchOutcomes.WithLabelValues("parse_error").Inc()
-		metrics.FetchErrors.WithLabelValues("ParseFailed").Inc()
-		feed.Status.ErrorCount++
-		feed.Status.ConsecutiveFails++
-		meta.SetStatusCondition(&feed.Status.Conditions, metav1.Condition{
-			Type:               "Ready",
-			Status:             metav1.ConditionFalse,
-			Reason:             "ParseFailed",
-			Message:            err.Error(),
-			ObservedGeneration: feed.Generation,
-		})
-		if err := r.patchStatus(ctx, &feed); err != nil {
-			return ctrl.Result{}, err
-		}
-		return ctrl.Result{RequeueAfter: r.backoff(feed.Status.ConsecutiveFails)}, nil
+		r.noteParse(feed)
+		return nil
 	}
+	return r.noteFetched(ctx, logger, feed, res, items, hints)
+}
 
+func (r *FeedReconciler) noteFailure(feed *weirv1a1.Feed, err error) {
+	reason := "FetchFailed"
+	msg := "could not connect"
+	outcome := "failed"
+	countError := true
+	var se *fetch.StatusError
+	if errors.As(err, &se) {
+		feed.Status.ServerWaitSeconds = 0
+		switch se.Status {
+		case http.StatusNotFound, http.StatusGone:
+			feed.Status.ConsecutiveNotFound++
+			if feed.Status.ConsecutiveNotFound >= 3 {
+				reason = "Unavailable"
+				msg = "feed address is unavailable"
+			} else {
+				reason = "NotFound"
+				msg = "not found"
+			}
+		case http.StatusUnauthorized, http.StatusForbidden:
+			feed.Status.ConsecutiveNotFound = 0
+			reason = "AccessRefused"
+			msg = "access refused"
+		case http.StatusTooManyRequests:
+			feed.Status.ConsecutiveNotFound = 0
+			reason = "ServerError"
+			msg = "server asked to wait"
+			outcome = "retry_after"
+			countError = false
+			if se.RetryAfter > 0 {
+				feed.Status.ServerWaitSeconds = int64(se.RetryAfter / time.Second)
+			}
+		case http.StatusServiceUnavailable:
+			feed.Status.ConsecutiveNotFound = 0
+			reason = "ServerError"
+			if se.RetryAfter > 0 {
+				msg = "server asked to wait"
+				outcome = "retry_after"
+				countError = false
+				feed.Status.ServerWaitSeconds = int64(se.RetryAfter / time.Second)
+			} else {
+				msg = "server error"
+			}
+		default:
+			feed.Status.ConsecutiveNotFound = 0
+			if se.Status >= 500 {
+				reason = "ServerError"
+				msg = "server error"
+			}
+		}
+	} else {
+		feed.Status.ConsecutiveNotFound = 0
+		feed.Status.ServerWaitSeconds = 0
+		reason = reasonFromErr(err)
+		switch reason {
+		case "Timeout":
+			msg = "timed out"
+		case "SizeLimit":
+			msg = "too large"
+		case "BlockedTarget":
+			msg = "blocked address"
+		case "RedirectLimit":
+			msg = "too many redirects"
+		default:
+			reason = "FetchFailed"
+			msg = "could not connect"
+		}
+	}
+	feed.Status.ErrorCount++
+	feed.Status.ConsecutiveFails++
+	metrics.FetchOutcomes.WithLabelValues(outcome).Inc()
+	if countError {
+		metrics.FetchErrors.WithLabelValues(reason).Inc()
+	}
+	setReady(feed, metav1.ConditionFalse, reason, msg)
+}
+
+func (r *FeedReconciler) noteNotModified(feed *weirv1a1.Feed, res *fetch.Result) {
+	metrics.FetchOutcomes.WithLabelValues("unchanged").Inc()
+	feed.Status.LastSuccessTime = feed.Status.LastFetchTime
+	feed.Status.ConsecutiveFails = 0
+	feed.Status.ConsecutiveNotFound = 0
+	feed.Status.ServerWaitSeconds = 0
+	feed.Status.QuietStreak++
+	if res.ETag != "" {
+		feed.Status.ETag = res.ETag
+	}
+	if res.LastModified != "" {
+		feed.Status.LastModified = res.LastModified
+	}
+	applyCache(feed, res)
+	setReady(feed, metav1.ConditionTrue, "NotModified", "not modified")
+}
+
+func (r *FeedReconciler) noteParse(feed *weirv1a1.Feed) {
+	metrics.FetchOutcomes.WithLabelValues("failed").Inc()
+	metrics.FetchErrors.WithLabelValues("ParseFailed").Inc()
+	feed.Status.ErrorCount++
+	feed.Status.ConsecutiveFails++
+	feed.Status.ConsecutiveNotFound = 0
+	feed.Status.ServerWaitSeconds = 0
+	setReady(feed, metav1.ConditionFalse, "ParseFailed", "unreadable document")
+}
+
+func (r *FeedReconciler) noteFetched(ctx context.Context, logger interface {
+	Error(error, string, ...interface{})
+}, feed *weirv1a1.Feed, res *fetch.Result, items []parse.Item, hints parse.Hints) error {
+	applyHints(feed, hints)
+	applyCache(feed, res)
 	feedID := feed.Namespace + "/" + feed.Name
 	storeItems := make([]store.Item, 0, len(items))
 	for _, it := range items {
@@ -176,39 +316,140 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 			RawGUID:     it.RawGUID,
 		})
 	}
+	changed := len(storeItems) > 0
 	if r.Store != nil && len(storeItems) > 0 {
-		if err := r.Store.UpsertItems(ctx, storeItems); err != nil {
+		var err error
+		changed, err = r.Store.UpsertItems(ctx, storeItems)
+		if err != nil {
 			logger.Error(err, "upsert items")
-			return ctrl.Result{}, err
+			return err
 		}
+	}
+	if len(storeItems) == 0 {
+		changed = false
 	}
 	var count int64
 	if r.Store != nil {
+		var err error
 		count, err = r.Store.CountByFeed(ctx, feedID)
 		if err != nil {
-			return ctrl.Result{}, err
+			return err
 		}
-	} else {
+	} else if changed {
 		count = feed.Status.ItemCount + int64(len(storeItems))
+	} else {
+		count = feed.Status.ItemCount
 	}
-
-	metrics.FetchOutcomes.WithLabelValues("success").Inc()
 	feed.Status.ItemCount = count
-	feed.Status.LastSuccessTime = &now
+	feed.Status.LastSuccessTime = feed.Status.LastFetchTime
 	feed.Status.ConsecutiveFails = 0
+	feed.Status.ConsecutiveNotFound = 0
+	feed.Status.ServerWaitSeconds = 0
 	feed.Status.ETag = res.ETag
 	feed.Status.LastModified = res.LastModified
+	if changed {
+		feed.Status.QuietStreak = 0
+		metrics.FetchOutcomes.WithLabelValues("changed").Inc()
+		setReady(feed, metav1.ConditionTrue, "Fetched", fmt.Sprintf("stored articles from this check (%d)", len(items)))
+	} else {
+		feed.Status.QuietStreak++
+		metrics.FetchOutcomes.WithLabelValues("unchanged").Inc()
+		setReady(feed, metav1.ConditionTrue, "Unchanged", "nothing new")
+	}
+	return nil
+}
+
+func applyHints(feed *weirv1a1.Feed, hints parse.Hints) {
+	if hints.DocumentInterval > 0 {
+		feed.Status.DocumentIntervalSeconds = int64(hints.DocumentInterval / time.Second)
+	}
+	if hints.HasSkip {
+		feed.Status.SkipHours = hints.SkipHours
+		feed.Status.SkipDays = hints.SkipDays
+	}
+}
+
+func applyCache(feed *weirv1a1.Feed, res *fetch.Result) {
+	if d, ok := fetch.CacheInterval(res.CacheControl, res.Expires, time.Now()); ok {
+		feed.Status.CacheIntervalSeconds = int64(d / time.Second)
+	}
+}
+
+func setReady(feed *weirv1a1.Feed, status metav1.ConditionStatus, reason, msg string) {
 	meta.SetStatusCondition(&feed.Status.Conditions, metav1.Condition{
 		Type:               "Ready",
-		Status:             metav1.ConditionTrue,
-		Reason:             "Fetched",
-		Message:            fmt.Sprintf("stored %d items from last parse; cumulative %d", len(items), count),
+		Status:             status,
+		Reason:             reason,
+		Message:            msg,
 		ObservedGeneration: feed.Generation,
 	})
-	if err := r.patchStatus(ctx, &feed); err != nil {
-		return ctrl.Result{}, err
+}
+
+func (r *FeedReconciler) decision(feed *weirv1a1.Feed) schedule.Decision {
+	in := schedule.Input{
+		ConsecutiveFails:    feed.Status.ConsecutiveFails,
+		ConsecutiveNotFound: feed.Status.ConsecutiveNotFound,
+		QuietStreak:         feed.Status.QuietStreak,
+		DocumentInterval:    time.Duration(feed.Status.DocumentIntervalSeconds) * time.Second,
+		CacheInterval:       time.Duration(feed.Status.CacheIntervalSeconds) * time.Second,
+		ServerWait:          time.Duration(feed.Status.ServerWaitSeconds) * time.Second,
+		SkipHours:           feed.Status.SkipHours,
+		SkipDays:            feed.Status.SkipDays,
 	}
-	return ctrl.Result{RequeueAfter: interval}, nil
+	if feed.Status.LastFetchTime != nil {
+		t := feed.Status.LastFetchTime.Time
+		in.LastFetch = &t
+	}
+	if c := meta.FindStatusCondition(feed.Status.Conditions, "Ready"); c != nil && c.Reason == "BlockedTarget" && feed.Status.ConsecutiveFails > 0 {
+		in.Blocked = true
+	}
+	lim := schedule.Limits{Floor: r.Cfg.Floor, Ceiling: r.Cfg.Ceiling, Default: r.Cfg.DefaultInterval}
+	if lim.Floor <= 0 || lim.Ceiling <= 0 || lim.Default <= 0 {
+		d := fetch.Defaults()
+		lim = schedule.Limits{Floor: d.Floor, Ceiling: d.Ceiling, Default: d.DefaultInterval}
+	}
+	return schedule.Decide(feed.Name, in, lim)
+}
+
+func (r *FeedReconciler) gate() *fetch.Gate {
+	r.gateOnce.Do(func() {
+		if r.Gate == nil {
+			n := r.Cfg.MaxConcurrent
+			gap := r.Cfg.PerHostInterval
+			if n < 1 || gap <= 0 {
+				d := fetch.Defaults()
+				if n < 1 {
+					n = d.MaxConcurrent
+				}
+				if gap <= 0 {
+					gap = d.PerHostInterval
+				}
+			}
+			r.Gate = fetch.NewGate(n, gap)
+		}
+	})
+	return r.Gate
+}
+
+func noteSchedule(feed *weirv1a1.Feed, reason string, next time.Time) {
+	feed.Status.ScheduleReason = reason
+	feed.Status.ScheduleComment = reason
+	if feed.Status.LastFetchTime == nil || next.IsZero() {
+		feed.Status.Schedule = "now"
+		return
+	}
+	feed.Status.Schedule = schedule.Format(next.Sub(feed.Status.LastFetchTime.Time))
+}
+
+func feedHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	if h := u.Hostname(); h != "" {
+		return h
+	}
+	return raw
 }
 
 // patchStatus writes Feed status with conflict retries so concurrent Subscription
@@ -259,7 +500,6 @@ func (r *FeedReconciler) countSubscriptions(ctx context.Context, ns, normalized 
 			n++
 		}
 	}
-	// Feature 002: data-plane subscriptions also keep a Feed alive.
 	if r.Store != nil {
 		pgN, err := r.Store.CountSubscriptionsByNormalizedURL(ctx, normalized)
 		if err != nil {
@@ -270,37 +510,17 @@ func (r *FeedReconciler) countSubscriptions(ctx context.Context, ns, normalized 
 	return n, nil
 }
 
-func (r *FeedReconciler) fail(ctx context.Context, feed *weirv1a1.Feed, reason, msg string, requeue bool) (ctrl.Result, error) {
-	meta.SetStatusCondition(&feed.Status.Conditions, metav1.Condition{
-		Type:               "Ready",
-		Status:             metav1.ConditionFalse,
-		Reason:             reason,
-		Message:            msg,
-		ObservedGeneration: feed.Generation,
-	})
+func (r *FeedReconciler) fail(ctx context.Context, feed *weirv1a1.Feed, reason, msg string) (ctrl.Result, error) {
+	setReady(feed, metav1.ConditionFalse, reason, msg)
 	if err := r.patchStatus(ctx, feed); err != nil && !apierrors.IsNotFound(err) {
 		return ctrl.Result{}, err
-	}
-	if requeue {
-		return ctrl.Result{RequeueAfter: r.backoff(1)}, nil
 	}
 	return ctrl.Result{}, nil
 }
 
-func (r *FeedReconciler) backoff(fails int32) time.Duration {
-	if fails < 1 {
-		fails = 1
-	}
-	d := float64(r.Cfg.BackoffInitial) * math.Pow(r.Cfg.BackoffFactor, float64(fails-1))
-	if time.Duration(d) > r.Cfg.BackoffCap {
-		return r.Cfg.BackoffCap
-	}
-	return time.Duration(d)
-}
-
 func reasonFromErr(err error) string {
 	s := err.Error()
-	for _, p := range []string{"BlockedTarget", "SizeLimit", "Timeout", "ParseFailed", "FetchFailed"} {
+	for _, p := range []string{"BlockedTarget", "SizeLimit", "Timeout", "ParseFailed", "RedirectLimit", "FetchFailed"} {
 		if strings.HasPrefix(s, p) || strings.Contains(s, p+":") {
 			return p
 		}
@@ -312,7 +532,12 @@ func reasonFromErr(err error) string {
 }
 
 func (r *FeedReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	n := r.Cfg.MaxConcurrent
+	if n < 1 {
+		n = fetch.Defaults().MaxConcurrent
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&weirv1a1.Feed{}).
+		WithOptions(controller.Options{MaxConcurrentReconciles: n}).
 		Complete(r)
 }

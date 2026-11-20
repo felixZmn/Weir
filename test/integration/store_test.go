@@ -43,14 +43,14 @@ CREATE TABLE IF NOT EXISTS items (
 	feedID := "ns/feed-test"
 	_ = s.DeleteByFeed(ctx, feedID)
 	now := time.Now().UTC()
-	err = s.UpsertItems(ctx, []store.Item{{
+	_, err = s.UpsertItems(ctx, []store.Item{{
 		FeedID: feedID, ItemKey: "k1", Title: "t", ContentHTML: "<p>x</p>", PublishedAt: &now,
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// upsert same key — still one row
-	err = s.UpsertItems(ctx, []store.Item{{
+	_, err = s.UpsertItems(ctx, []store.Item{{
 		FeedID: feedID, ItemKey: "k1", Title: "t2", ContentHTML: "<p>y</p>",
 	}})
 	if err != nil {

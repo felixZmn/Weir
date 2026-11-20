@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -41,7 +44,7 @@ func main() {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	setupLog := ctrl.Log.WithName("setup")
 
-	cfg := fetch.Defaults()
+	cfg := loadFetchLimits(setupLog)
 	fetchClient := fetch.NewClient(cfg)
 	if v := os.Getenv("WEIR_SSRF_ALLOW_CIDRS"); v != "" {
 		fetchClient.AllowCIDRs = splitCSV(v)
@@ -117,6 +120,46 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+func loadFetchLimits(log interface {
+	Error(err error, msg string, keysAndValues ...interface{})
+}) fetch.Config {
+	cfg := fetch.Defaults()
+	invalid := false
+	setDur := func(key string, dst *time.Duration) {
+		v, ok := os.LookupEnv(key)
+		if !ok || v == "" {
+			return
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			invalid = true
+			return
+		}
+		*dst = d
+	}
+	setDur("WEIR_FETCH_FLOOR", &cfg.Floor)
+	setDur("WEIR_FETCH_CEILING", &cfg.Ceiling)
+	setDur("WEIR_FETCH_DEFAULT", &cfg.DefaultInterval)
+	setDur("WEIR_FETCH_PER_HOST", &cfg.PerHostInterval)
+	if v, ok := os.LookupEnv("WEIR_FETCH_MAX_CONCURRENT"); ok && v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			invalid = true
+		} else {
+			cfg.MaxConcurrent = n
+		}
+	}
+	if invalid {
+		log.Error(errors.New("unparseable fetch limit"), "invalid fetch limits; using defaults")
+		return fetch.Defaults()
+	}
+	norm, err := fetch.Normalize(cfg)
+	if err != nil {
+		log.Error(err, "invalid fetch limits; using defaults")
+	}
+	return norm
 }
 
 func splitCSV(v string) []string {

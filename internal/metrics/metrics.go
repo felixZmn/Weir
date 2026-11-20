@@ -14,7 +14,7 @@ var (
 
 	FetchOutcomes = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "weir_feed_fetch_outcomes_total",
-		Help: "Feed fetch outcomes",
+		Help: "Completed feed checks by result: changed, unchanged, failed, or retry_after",
 	}, []string{"result"})
 
 	FetchErrors = prometheus.NewCounterVec(prometheus.CounterOpts{
