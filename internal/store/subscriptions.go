@@ -21,6 +21,7 @@ type Subscription struct {
 	Title         *string
 	Website       *string
 	CreatedAt     time.Time
+	IconHash      string
 }
 
 const subscriptionCols = `id, user_id, url, normalized_url, feed_name, folder_id, title, website, created_at`

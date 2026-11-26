@@ -21,8 +21,13 @@ var (
 		Name: "weir_feed_errors_total",
 		Help: "Feed fetch/parse errors",
 	}, []string{"reason"})
+
+	IconResults = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "weir_feed_icon_results_total",
+		Help: "Feed icon collection results: stored, kept, or absent",
+	}, []string{"result"})
 )
 
 func init() {
-	metrics.Registry.MustRegister(FetchDuration, FetchOutcomes, FetchErrors)
+	metrics.Registry.MustRegister(FetchDuration, FetchOutcomes, FetchErrors, IconResults)
 }

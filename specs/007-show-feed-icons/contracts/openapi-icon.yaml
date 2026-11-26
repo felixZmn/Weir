@@ -1,0 +1,95 @@
+openapi: 3.0.3
+info:
+  title: Weir feed icon
+  version: 0.1.0
+  description: |
+    Delta on the signed-in API. Every other operation stays as it is.
+    Subscription and article JSON gain iconHash. One new read returns the
+    stored picture. Google Reader routes and OPML are unchanged.
+servers:
+  - url: /
+paths:
+  /v1/feeds/{feedName}/icon:
+    get:
+      operationId: getFeedIcon
+      summary: Stored icon for a feed the caller follows
+      parameters:
+        - name: feedName
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Feed object name (feed- plus 58 hex characters).
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Quoted iconHash from a previous response.
+      responses:
+        "200":
+          description: The stored picture
+          headers:
+            Content-Type:
+              schema:
+                type: string
+              description: One of image/png, image/jpeg, image/gif, image/webp, image/x-icon, image/svg+xml.
+            ETag:
+              schema:
+                type: string
+              description: Quoted lowercase SHA-256 hex of the body.
+            Cache-Control:
+              schema:
+                type: string
+              description: private, max-age=86400
+            X-Content-Type-Options:
+              schema:
+                type: string
+              description: nosniff
+            Content-Security-Policy:
+              schema:
+                type: string
+              description: default-src 'none'
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/gif:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+            image/x-icon:
+              schema:
+                type: string
+                format: binary
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: If-None-Match matched the stored hash. No body.
+        "401":
+          description: Missing or invalid bearer token. Same error shape as the other signed-in routes.
+        "404":
+          description: |
+            not found. The caller does not follow feedName, or the feed has
+            no stored picture. Both cases use this status and the same message.
+components:
+  schemas:
+    IconHash:
+      type: string
+      pattern: "^[0-9a-f]{64}$"
+      description: |
+        Lowercase SHA-256 hex of the stored picture. Omitted from
+        subscription and article JSON when there is no picture. Present on
+        subscription list, create, get, and patch, and on article list and
+        get, when a picture is stored.

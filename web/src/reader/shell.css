@@ -260,10 +260,12 @@ textarea {
 
 .tree-button > svg,
 .tree-row > button.grow > svg,
-.row-meta > svg {
+.row-meta > svg,
+img.feed-icon {
   flex: none;
   width: 1em;
   height: 1em;
+  object-fit: contain;
 }
 
 .tree-button[aria-current='page'],

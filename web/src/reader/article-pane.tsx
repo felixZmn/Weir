@@ -4,15 +4,20 @@ import { ArrowSquareOutIcon, CheckIcon, CircleIcon, LinkIcon, ShareNetworkIcon, 
 import type { Article } from '../api/client'
 import { isExternalBlankLink, sanitizeArticleHtml } from '../lib/article-html'
 import { calendarDate, displayTitle, relativeTime } from '../lib/article-present'
+import { FeedIcon } from './feed-icon'
 
 export function ArticlePane({
   article,
   source,
+  feedName,
+  iconHash,
   onChange,
   onBack,
 }: {
   article: Article | null
   source?: string
+  feedName?: string
+  iconHash?: string
   onChange: (article: Article, patch: { read?: boolean; starred?: boolean }) => void
   onBack?: () => void
 }) {
@@ -36,7 +41,11 @@ export function ArticlePane({
       <h1 className="article-headline">{title}</h1>
       {(source || article.publishedAt) && (
         <p className="article-meta">
-          {source && <span>{source}</span>}
+          {source && (
+            <span>
+              {feedName && <FeedIcon feedName={feedName} iconHash={iconHash} />} {source}
+            </span>
+          )}
           {article.publishedAt && (
             <time dateTime={article.publishedAt} title={calendarDate(article.publishedAt)}>
               {relativeTime(article.publishedAt)}

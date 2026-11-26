@@ -7,6 +7,7 @@ import { api, apiErrorMessage, type Folder, type Subscription } from '../api/cli
 import { feedLabel } from '../lib/feed-label'
 import { readExpanded, writeExpanded } from '../lib/presentation'
 import type { Selection, SmartView } from '../lib/selection'
+import { FeedIcon } from './feed-icon'
 import { AddFeedDialog, ConfirmDialog, CreateFolderDialog, EditFeedDialog, MoveFeedDialog, RenameFolderDialog } from './folder-feed-dialogs'
 
 const smartViews: { id: SmartView; label: string; icon: typeof RssIcon }[] = [
@@ -107,6 +108,8 @@ export function LibraryNav({
             <FeedRow
               key={item.subscription.id}
               label={item.label}
+              feedName={item.subscription.feedName}
+              iconHash={item.subscription.iconHash}
               selected={selection.feed === item.subscription.id}
               onSelect={() => onSelectFeed(item.subscription.id)}
               onEdit={() => setEditFeed(item.subscription)}
@@ -154,6 +157,8 @@ export function LibraryNav({
                         key={item.subscription.id}
                         nested
                         label={item.label}
+                        feedName={item.subscription.feedName}
+                        iconHash={item.subscription.iconHash}
                         selected={selection.feed === item.subscription.id}
                         onSelect={() => onSelectFeed(item.subscription.id)}
                         onEdit={() => setEditFeed(item.subscription)}
@@ -171,6 +176,8 @@ export function LibraryNav({
                 <FeedRow
                   key={item.subscription.id}
                   label={item.label}
+                  feedName={item.subscription.feedName}
+                  iconHash={item.subscription.iconHash}
                   selected={selection.feed === item.subscription.id}
                   onSelect={() => onSelectFeed(item.subscription.id)}
                   onEdit={() => setEditFeed(item.subscription)}
@@ -280,6 +287,8 @@ function FolderMenu({ onAdd, onEdit, onDelete }: { onAdd: () => void; onEdit: ()
 
 function FeedRow({
   label,
+  feedName,
+  iconHash,
   selected,
   nested = false,
   onSelect,
@@ -288,6 +297,8 @@ function FeedRow({
   onUnsubscribe,
 }: {
   label: string
+  feedName: string
+  iconHash?: string
   selected: boolean
   nested?: boolean
   onSelect: () => void
@@ -298,7 +309,7 @@ function FeedRow({
   return (
     <div className={nested ? 'tree-row nested' : 'tree-row'}>
       <button type="button" className="grow" aria-current={selected ? 'page' : undefined} title={label} onClick={onSelect}>
-        <RssIcon weight="regular" /> <span className="name-line">{label}</span>
+        <FeedIcon feedName={feedName} iconHash={iconHash} /> <span className="name-line">{label}</span>
       </button>
       <Menu trapFocus>
         <Menu.Target>

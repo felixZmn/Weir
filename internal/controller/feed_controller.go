@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 
 	weirv1a1 "github.com/felix/weir/api/v1alpha1"
 	"github.com/felix/weir/internal/fetch"
+	"github.com/felix/weir/internal/icon"
 	"github.com/felix/weir/internal/metrics"
 	"github.com/felix/weir/internal/parse"
 	"github.com/felix/weir/internal/sanitize"
@@ -37,12 +39,14 @@ const feedFinalizer = "weir.rss/feed-finalizer"
 // FeedReconciler fetches feeds and persists items.
 type FeedReconciler struct {
 	client.Client
-	Scheme   *runtime.Scheme
-	Store    *store.Store
-	Fetch    *fetch.Client
-	Cfg      fetch.Config
-	Gate     *fetch.Gate
-	gateOnce sync.Once
+	Scheme *runtime.Scheme
+	Store  *store.Store
+	Fetch  *fetch.Client
+	Cfg    fetch.Config
+	Gate   *fetch.Gate
+	// IconBudget bounds icon collection. Zero uses 5 seconds.
+	IconBudget time.Duration
+	gateOnce   sync.Once
 }
 
 // +kubebuilder:rbac:groups=weir.rss,resources=feeds,verbs=get;list;watch;create;update;patch;delete
@@ -184,7 +188,7 @@ func (r *FeedReconciler) check(ctx context.Context, feed *weirv1a1.Feed, normali
 		return nil
 	}
 	if res.NotModified {
-		r.noteNotModified(feed, res)
+		r.noteNotModified(ctx, feed, res)
 		return nil
 	}
 	items, hints, err := parse.ParseDocument(res.Body)
@@ -271,7 +275,7 @@ func (r *FeedReconciler) noteFailure(feed *weirv1a1.Feed, err error) {
 	setReady(feed, metav1.ConditionFalse, reason, msg)
 }
 
-func (r *FeedReconciler) noteNotModified(feed *weirv1a1.Feed, res *fetch.Result) {
+func (r *FeedReconciler) noteNotModified(ctx context.Context, feed *weirv1a1.Feed, res *fetch.Result) {
 	metrics.FetchOutcomes.WithLabelValues("unchanged").Inc()
 	feed.Status.LastSuccessTime = feed.Status.LastFetchTime
 	feed.Status.ConsecutiveFails = 0
@@ -286,6 +290,7 @@ func (r *FeedReconciler) noteNotModified(feed *weirv1a1.Feed, res *fetch.Result)
 	}
 	applyCache(feed, res)
 	setReady(feed, metav1.ConditionTrue, "NotModified", "not modified")
+	r.collectIcon(ctx, feed, nil, true)
 }
 
 func (r *FeedReconciler) noteParse(feed *weirv1a1.Feed) {
@@ -356,6 +361,7 @@ func (r *FeedReconciler) noteFetched(ctx context.Context, logger interface {
 		metrics.FetchOutcomes.WithLabelValues("unchanged").Inc()
 		setReady(feed, metav1.ConditionTrue, "Unchanged", "nothing new")
 	}
+	r.collectIcon(ctx, feed, res.Body, false)
 	return nil
 }
 
@@ -467,6 +473,74 @@ func (r *FeedReconciler) patchStatus(ctx context.Context, feed *weirv1a1.Feed) e
 	})
 }
 
+func (r *FeedReconciler) collectIcon(ctx context.Context, feed *weirv1a1.Feed, body []byte, replay bool) {
+	if r.Store == nil || r.Fetch == nil {
+		return
+	}
+	budget := r.IconBudget
+	if budget <= 0 {
+		budget = 5 * time.Second
+	}
+	ictx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	feedID := feed.Namespace + "/" + feed.Name
+	prevRow, err := r.Store.GetFeedIcon(ictx, feedID)
+	if err != nil {
+		log.FromContext(ctx).Error(err, "load feed icon")
+		return
+	}
+	if replay && prevRow == nil {
+		metrics.IconResults.WithLabelValues(icon.ResultAbsent).Inc()
+		return
+	}
+	var prev *icon.Row
+	if prevRow != nil {
+		parsed := iconFromStore(prevRow)
+		prev = &parsed
+	}
+	next, result := icon.Collect(ictx, icon.ClientGetter{Client: r.Fetch}, feed.Spec.URL, body, prev, replay)
+	if next.Candidates == nil {
+		next.Candidates = []icon.StoredCandidate{}
+	}
+	raw, err := json.Marshal(next.Candidates)
+	if err != nil {
+		log.FromContext(ctx).Error(err, "encode icon candidates")
+		return
+	}
+	if err := r.Store.SaveFeedIcon(ictx, store.FeedIcon{
+		FeedID:        feedID,
+		Content:       next.Content,
+		MediaType:     next.MediaType,
+		SourceKind:    next.SourceKind,
+		SourceURL:     next.SourceURL,
+		ContentSHA256: next.Hash,
+		WebsiteURL:    next.WebsiteURL,
+		Candidates:    raw,
+	}); err != nil {
+		log.FromContext(ctx).Error(err, "save feed icon")
+		return
+	}
+	if result != "" {
+		metrics.IconResults.WithLabelValues(result).Inc()
+	}
+}
+
+func iconFromStore(row *store.FeedIcon) icon.Row {
+	var cands []icon.StoredCandidate
+	if len(row.Candidates) > 0 {
+		_ = json.Unmarshal(row.Candidates, &cands)
+	}
+	return icon.Row{
+		Content:    row.Content,
+		MediaType:  row.MediaType,
+		SourceKind: row.SourceKind,
+		SourceURL:  row.SourceURL,
+		Hash:       row.ContentSHA256,
+		WebsiteURL: row.WebsiteURL,
+		Candidates: cands,
+	}
+}
+
 func (r *FeedReconciler) finalize(ctx context.Context, feed *weirv1a1.Feed) (ctrl.Result, error) {
 	if !controllerutil.ContainsFinalizer(feed, feedFinalizer) {
 		return ctrl.Result{}, nil
@@ -474,6 +548,9 @@ func (r *FeedReconciler) finalize(ctx context.Context, feed *weirv1a1.Feed) (ctr
 	if r.Store != nil {
 		feedID := feed.Namespace + "/" + feed.Name
 		if err := r.Store.DeleteByFeed(ctx, feedID); err != nil {
+			return ctrl.Result{}, err
+		}
+		if err := r.Store.DeleteFeedIcon(ctx, feedID); err != nil {
 			return ctrl.Result{}, err
 		}
 	}

@@ -2,13 +2,14 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject, type UIEvent } f
 import { Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { notifications } from '@mantine/notifications'
-import { ArrowSquareOutIcon, CheckIcon, CircleIcon, LinkIcon, RssIcon, ShareNetworkIcon, StarIcon } from '@phosphor-icons/react'
+import { ArrowSquareOutIcon, CheckIcon, CircleIcon, LinkIcon, ShareNetworkIcon, StarIcon } from '@phosphor-icons/react'
 import { ApiError, api, type Article, type Subscription } from '../api/client'
 import { articleQueryKey, articleQueryParams } from '../lib/article-query'
 import { calendarDate, displayTitle, excerpt, relativeTime, thumbnail } from '../lib/article-present'
 import { feedLabel } from '../lib/feed-label'
 import { activeMode, type Selection } from '../lib/selection'
 import { MutationGate, mutateArticle, removeArticle } from './article-mutations'
+import { FeedIcon } from './feed-icon'
 
 export function ArticleList({
   selection,
@@ -18,6 +19,7 @@ export function ArticleList({
   scrollerRef,
   gate,
   onMissing,
+  onArticles,
 }: {
   selection: Selection
   subscriptions: Subscription[]
@@ -26,6 +28,7 @@ export function ArticleList({
   scrollerRef: RefObject<HTMLDivElement | null>
   gate: MutationGate
   onMissing?: () => void
+  onArticles?: (articles: Article[]) => void
 }) {
   const client = useQueryClient()
   const mode = activeMode(selection)
@@ -44,6 +47,10 @@ export function ArticleList({
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   })
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
+
+  useEffect(() => {
+    onArticles?.(items)
+  }, [query.data, onArticles])
 
   useEffect(() => {
     const root = scrollerRef.current
@@ -121,6 +128,8 @@ export function ArticleList({
           article={article}
           selected={selection.article === article.id}
           source={sourceFor(article, subscriptions)}
+          feedName={feedNameFor(article, subscriptions)}
+          iconHash={article.iconHash}
           onOpen={() => onOpen(article.id)}
           onChange={(patch) => void change(article, patch)}
         />
@@ -136,16 +145,27 @@ function sourceFor(article: Article, subscriptions: Subscription[]): string {
   return match ? feedLabel(match, subscriptions) : 'Feed'
 }
 
+function feedNameFor(article: Article, subscriptions: Subscription[]): string {
+  const match = subscriptions.find((subscription) => article.feedId === subscription.feedName || article.feedId.endsWith('/' + subscription.feedName))
+  if (match) return match.feedName
+  const slash = article.feedId.lastIndexOf('/')
+  return slash >= 0 ? article.feedId.slice(slash + 1) : article.feedId
+}
+
 function ArticleRow({
   article,
   selected,
   source,
+  feedName,
+  iconHash,
   onOpen,
   onChange,
 }: {
   article: Article
   selected: boolean
   source: string
+  feedName: string
+  iconHash?: string
   onOpen: () => void
   onChange: (patch: { read?: boolean; starred?: boolean }) => void
 }) {
@@ -158,7 +178,7 @@ function ArticleRow({
       <button type="button" className="row-main" onClick={onOpen}>
         {image && <img className="thumb" alt="" src={image} />}
         <span className="row-meta">
-          <RssIcon weight="regular" />
+          <FeedIcon feedName={feedName} iconHash={iconHash} />
           <span className="name-line">{source}</span>
           {when && (
             <Tooltip label={calendarDate(article.publishedAt)}>

@@ -32,6 +32,7 @@ spec:
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migrations/000002_create_users_subscriptions_folders_article_states.up.sql
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migrations/000003_create_sync_credentials_greader_auth.up.sql
               psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migrations/000004_subscription_title_website.up.sql
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migrations/000005_create_feed_icons.up.sql
               echo "migrations applied"
           env:
             - name: DATABASE_URL

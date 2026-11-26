@@ -174,5 +174,8 @@ func articleJSON(a store.Article) map[string]any {
 	} else {
 		m["publishedAt"] = nil
 	}
+	if a.IconHash != nil && *a.IconHash != "" {
+		m["iconHash"] = *a.IconHash
+	}
 	return m
 }

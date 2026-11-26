@@ -11,3 +11,5 @@ data:
 {{ .Files.Get "migrations/000003_create_sync_credentials_greader_auth.up.sql" | indent 4 }}
   000004_subscription_title_website.up.sql: |
 {{ .Files.Get "migrations/000004_subscription_title_website.up.sql" | indent 4 }}
+  000005_create_feed_icons.up.sql: |
+{{ .Files.Get "migrations/000005_create_feed_icons.up.sql" | indent 4 }}

@@ -1,9 +1,13 @@
 package controller_test
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -18,6 +22,7 @@ import (
 	"github.com/felix/weir/internal/controller"
 	"github.com/felix/weir/internal/fetch"
 	"github.com/felix/weir/internal/metrics"
+	"github.com/felix/weir/internal/store"
 	"github.com/felix/weir/internal/urlhash"
 )
 
@@ -310,9 +315,155 @@ var _ = Describe("FeedReconciler", func() {
 		Expect(errCount("Unavailable")).To(Equal(unavailBefore + 1))
 		Expect(changedHits).To(Equal(1))
 	})
+
+	It("stores a feed icon without failing the article check", func() {
+		if os.Getenv("DATABASE_URL") == "" {
+			Skip("DATABASE_URL not set")
+		}
+		st := openIconStore()
+		pngRaw := tinyPNG()
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/logo.png" {
+				w.Header().Set("Content-Type", "image/png")
+				_, _ = w.Write(pngRaw)
+				return
+			}
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel>
+<link>` + srv.URL + `/</link>
+<image><url>` + srv.URL + `/logo.png</url><title>n</title><link>` + srv.URL + `/</link></image>
+<item><guid>g1</guid><title>One</title><link>https://example.com/1</link></item>
+</channel></rss>`))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		name := ensureFeed(ctx, "icon-store", srv.URL)
+		r := newFeedReconciler(5 * time.Second)
+		r.Store = st
+		before := outcomeCounts()
+		_, err := r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "changed")
+		feedID := "default/" + name
+		n, err := st.CountByFeed(ctx, feedID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(n).To(Equal(int64(1)))
+		row, err := st.GetFeedIcon(ctx, feedID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(row).NotTo(BeNil())
+		Expect(row.Content).To(Equal(pngRaw))
+		Expect(row.SourceKind).To(Equal("feed-logo"))
+		feed := &weirv1a1.Feed{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, feed)).To(Succeed())
+		Expect(readyReason(feed)).To(Equal("Fetched"))
+
+		Expect(k8sClient.Delete(ctx, feed)).To(Succeed())
+		_, err = r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		gone, err := st.GetFeedIcon(ctx, feedID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(gone).To(BeNil())
+	})
+
+	It("stores articles when icon collection exceeds its budget", func() {
+		if os.Getenv("DATABASE_URL") == "" {
+			Skip("DATABASE_URL not set")
+		}
+		st := openIconStore()
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/slow.png" {
+				time.Sleep(2 * time.Second)
+				return
+			}
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel>
+<image><url>` + srv.URL + `/slow.png</url><title>n</title><link>` + srv.URL + `/</link></image>
+<item><guid>g1</guid><title>One</title><link>https://example.com/1</link></item>
+</channel></rss>`))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		name := ensureFeed(ctx, "icon-budget", srv.URL)
+		r := newFeedReconciler(5 * time.Second)
+		r.Store = st
+		r.IconBudget = 200 * time.Millisecond
+		before := outcomeCounts()
+		_, err := r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "changed")
+		feed := &weirv1a1.Feed{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, feed)).To(Succeed())
+		Expect(readyReason(feed)).To(Equal("Fetched"))
+		n, err := st.CountByFeed(ctx, "default/"+name)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(n).To(Equal(int64(1)))
+	})
+
+	It("stores articles when the icon address is missing", func() {
+		if os.Getenv("DATABASE_URL") == "" {
+			Skip("DATABASE_URL not set")
+		}
+		st := openIconStore()
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/logo.png" {
+				http.NotFound(w, req)
+				return
+			}
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel>
+<image><url>` + srv.URL + `/logo.png</url><title>n</title><link>` + srv.URL + `/</link></image>
+<item><guid>g1</guid><title>One</title><link>https://example.com/1</link></item>
+</channel></rss>`))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		name := ensureFeed(ctx, "icon-missing", srv.URL)
+		r := newFeedReconciler(5 * time.Second)
+		r.Store = st
+		before := outcomeCounts()
+		absent := testutil.ToFloat64(metrics.IconResults.WithLabelValues("absent"))
+		_, err := r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(name))
+		Expect(err).NotTo(HaveOccurred())
+		expectOne(before, "changed")
+		feed := &weirv1a1.Feed{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, feed)).To(Succeed())
+		Expect(readyReason(feed)).To(Equal("Fetched"))
+		Expect(readyMessage(feed)).To(ContainSubstring("stored articles"))
+		Expect(testutil.ToFloat64(metrics.IconResults.WithLabelValues("absent"))).To(Equal(absent + 1))
+	})
 })
 
 const sampleRSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><item><guid>g1</guid><title>One</title><link>https://example.com/1</link></item></channel></rss>`
+
+func openIconStore() *store.Store {
+	ctx := context.Background()
+	pool, err := store.NewPool(ctx, os.Getenv("DATABASE_URL"))
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(pool.Close)
+	for _, file := range []string{
+		"000001_create_items.up.sql",
+		"000002_create_users_subscriptions_folders_article_states.up.sql",
+		"000005_create_feed_icons.up.sql",
+	} {
+		sql, err := os.ReadFile("../../db/migrations/" + file)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = pool.Exec(ctx, string(sql))
+		Expect(err).NotTo(HaveOccurred())
+	}
+	return store.New(pool)
+}
+
+func tinyPNG() []byte {
+	var buf bytes.Buffer
+	Expect(png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 2, 2)))).To(Succeed())
+	return buf.Bytes()
+}
 
 func feedReq(name string) ctrl.Request {
 	return ctrl.Request{NamespacedName: types.NamespacedName{Name: name, Namespace: "default"}}

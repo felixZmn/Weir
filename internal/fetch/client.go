@@ -45,19 +45,25 @@ type Client struct {
 }
 
 func NewClient(cfg Config) *Client {
-	return &Client{
-		HTTP: &http.Client{
-			Timeout: cfg.FetchTimeout,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= cfg.RedirectLimit {
-					return fmt.Errorf("redirect limit exceeded")
-				}
-				return nil
-			},
-		},
+	c := &Client{
 		Cfg:       cfg,
 		HostLimit: NewHostLimiter(cfg.PerHostInterval),
 	}
+	c.HTTP = &http.Client{
+		Timeout: cfg.FetchTimeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= c.Cfg.RedirectLimit {
+				return fmt.Errorf("redirect limit exceeded")
+			}
+			if req.URL != nil {
+				if err := ResolveAndCheck(req.URL.Host, c.AllowCIDRs, c.AllowHosts); err != nil {
+					return fmt.Errorf("BlockedTarget: %w", err)
+				}
+			}
+			return nil
+		},
+	}
+	return c
 }
 
 // Get fetches urlStr, optionally with validators.
@@ -86,6 +92,8 @@ func (c *Client) Get(ctx context.Context, rawURL, etag, lastModified string) (*R
 	if err != nil {
 		msg := err.Error()
 		switch {
+		case strings.Contains(msg, "BlockedTarget"):
+			return nil, fmt.Errorf("BlockedTarget: %s", msg)
 		case strings.Contains(msg, "redirect limit"):
 			return nil, fmt.Errorf("RedirectLimit: %s", msg)
 		case strings.Contains(msg, "deadline") || strings.Contains(msg, "Timeout"):

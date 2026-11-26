@@ -23,6 +23,7 @@ type Article struct {
 	ContentHTML *string
 	Read        bool
 	Starred     bool
+	IconHash    *string
 }
 
 // ListArticlesOpts controls filtering and pagination.
@@ -69,7 +70,7 @@ func (s *Store) ListArticlesForUser(ctx context.Context, userID uuid.UUID, opts 
 	var out []Article
 	for rows.Next() {
 		var a Article
-		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.Link, &a.PublishedAt, &a.ContentHTML, &a.Read, &a.Starred); err != nil {
+		if err := rows.Scan(&a.ID, &a.FeedID, &a.Title, &a.Link, &a.PublishedAt, &a.ContentHTML, &a.Read, &a.Starred, &a.IconHash); err != nil {
 			return nil, "", err
 		}
 		out = append(out, a)
@@ -94,13 +95,14 @@ func rebuildListQuery(userID uuid.UUID, opts ListArticlesOpts, hasCursor bool, c
 
 	b.WriteString(`
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
-       COALESCE(a.read, false), COALESCE(a.starred, false)
+       COALESCE(a.read, false), COALESCE(a.starred, false), fi.content_sha256
 FROM items i
 INNER JOIN subscriptions s ON (
   i.feed_id = s.feed_name
   OR i.feed_id LIKE '%/' || s.feed_name
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
+LEFT JOIN feed_icons fi ON fi.feed_id = i.feed_id AND fi.content IS NOT NULL
 WHERE s.user_id = $1
 `)
 	if opts.FeedName != "" {
@@ -142,16 +144,17 @@ func (s *Store) GetArticleForUser(ctx context.Context, userID uuid.UUID, itemID 
 	var a Article
 	err := s.pool.QueryRow(ctx, `
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
-       COALESCE(a.read, false), COALESCE(a.starred, false)
+       COALESCE(a.read, false), COALESCE(a.starred, false), fi.content_sha256
 FROM items i
 INNER JOIN subscriptions s ON (
   i.feed_id = s.feed_name
   OR i.feed_id LIKE '%/' || s.feed_name
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
+LEFT JOIN feed_icons fi ON fi.feed_id = i.feed_id AND fi.content IS NOT NULL
 WHERE s.user_id = $1 AND i.id = $2
 LIMIT 1
-`, userID, itemID).Scan(&a.ID, &a.FeedID, &a.Title, &a.Link, &a.PublishedAt, &a.ContentHTML, &a.Read, &a.Starred)
+`, userID, itemID).Scan(&a.ID, &a.FeedID, &a.Title, &a.Link, &a.PublishedAt, &a.ContentHTML, &a.Read, &a.Starred, &a.IconHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

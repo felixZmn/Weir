@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Drawer } from '@mantine/core'
 import { BooksIcon } from '@phosphor-icons/react'
 import { useDisclosure } from '@mantine/hooks'
@@ -16,6 +16,7 @@ import { ArticleList } from './article-list'
 import { ArticlePane } from './article-pane'
 import { MutationGate, mutateArticle, removeArticle } from './article-mutations'
 import { LibraryNav, SmartViews } from './nav'
+import { noteStaleIcons } from './icon-refresh'
 
 export function Shell() {
   const [params, setParams] = useSearchParams()
@@ -36,6 +37,7 @@ export function Shell() {
   })
 
   const skipWrite = useRef(window.location.search === '' && readLastQuery() !== '')
+  const seenIcons = useRef(new Set<string>())
   useEffect(() => {
     if (skipWrite.current) {
       const last = readLastQuery()
@@ -136,6 +138,17 @@ export function Shell() {
       openArticle != null &&
       (openArticle.feedId === subscription.feedName || openArticle.feedId.endsWith('/' + subscription.feedName)),
   )
+  const onArticles = useCallback(
+    (articles: Article[]) => {
+      noteStaleIcons(client, subs, articles, seenIcons.current)
+    },
+    [client, subs],
+  )
+  useEffect(() => {
+    if (!openArticle) return
+    noteStaleIcons(client, subs, [openArticle], seenIcons.current)
+  }, [client, subs, openArticle])
+
   const showList = breakpoint !== 'narrow' || !selection.article
   const showReader = breakpoint !== 'narrow' || Boolean(selection.article)
 
@@ -186,6 +199,7 @@ export function Shell() {
               scrollerRef={scrollerRef}
               gate={gate}
               onMissing={() => replace(emptySelection())}
+              onArticles={onArticles}
             />
           </div>
         )}
@@ -194,6 +208,8 @@ export function Shell() {
             <ArticlePane
               article={openArticle}
               source={articleFeed ? feedLabel(articleFeed, subs) : undefined}
+              feedName={articleFeed?.feedName}
+              iconHash={openArticle?.iconHash}
               onChange={onChange}
               onBack={breakpoint === 'narrow' && selection.article ? () => replace({ ...selection, article: null }) : undefined}
             />

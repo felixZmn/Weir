@@ -19,6 +19,7 @@ export type Subscription = {
   folderId: string | null
   title?: string
   website?: string
+  iconHash?: string
 }
 export type Article = {
   id: string
@@ -29,6 +30,7 @@ export type Article = {
   contentHtml: string | null
   read: boolean
   starred: boolean
+  iconHash?: string
 }
 export type ArticlePage = { items: Article[]; nextCursor: string | null }
 export type Me = {
@@ -153,6 +155,11 @@ export const api = {
   listArticles: (q: ArticleQuery) =>
     send(`/v1/articles?${articleSearch(q)}`).then((r) => read<ArticlePage>(r)),
   article: (id: string) => send(`/v1/articles/${id}`).then((r) => read<Article>(r)),
+  feedIcon: async (feedName: string) => {
+    const res = await send(`/v1/feeds/${encodeURIComponent(feedName)}/icon`)
+    if (!res.ok) throw new ApiError(res.status, await res.text())
+    return res.blob()
+  },
   patchState: (id: string, body: { read?: boolean; starred?: boolean }) =>
     send(`/v1/articles/${id}/state`, { method: 'PATCH', body: JSON.stringify(body) }).then((r) =>
       read<{ itemId: string; read: boolean; starred: boolean }>(r),

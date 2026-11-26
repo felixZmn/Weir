@@ -66,6 +66,12 @@ func NewRouter(d Deps) http.Handler {
 		pr.Method(http.MethodPatch, "/v1/folders/{id}", Metrics("/v1/folders/{id}", http.HandlerFunc(folders.Patch)))
 		pr.Method(http.MethodDelete, "/v1/folders/{id}", Metrics("/v1/folders/{id}", http.HandlerFunc(folders.Delete)))
 
+		icons := &handlers.Icons{Store: d.Store}
+		if d.Bridge != nil {
+			icons.Namespace = d.Bridge.Namespace
+		}
+		pr.Method(http.MethodGet, "/v1/feeds/{feedName}/icon", Metrics("/v1/feeds/{feedName}/icon", http.HandlerFunc(icons.Get)))
+
 		pr.Method(http.MethodGet, "/v1/articles", Metrics("/v1/articles", http.HandlerFunc(articles.List)))
 		pr.Method(http.MethodGet, "/v1/articles/{id}", Metrics("/v1/articles/{id}", http.HandlerFunc(articles.Get)))
 		pr.Method(http.MethodPatch, "/v1/articles/{id}/state", Metrics("/v1/articles/{id}/state", http.HandlerFunc(articles.PatchState)))

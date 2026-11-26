@@ -38,6 +38,11 @@ func (h *Subscriptions) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	subs, err = h.attachIcons(r.Context(), subs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	items := make([]any, 0, len(subs))
 	for _, s := range subs {
 		items = append(items, subJSON(s))
@@ -105,6 +110,10 @@ func (h *Subscriptions) Create(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 	}
+	if err := h.attachIcon(r.Context(), sub); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	writeJSON(w, status, subJSON(*sub))
 }
 
@@ -126,6 +135,10 @@ func (h *Subscriptions) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	if sub == nil {
 		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err := h.attachIcon(r.Context(), sub); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
 	writeJSON(w, http.StatusOK, subJSON(*sub))
@@ -261,6 +274,10 @@ func (h *Subscriptions) Patch(w http.ResponseWriter, r *http.Request) {
 	if changedURL {
 		releaseFeed(r.Context(), h.Store, h.Bridge, existing.NormalizedURL, existing.FeedName)
 	}
+	if err := h.attachIcon(r.Context(), sub); err != nil {
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
 	writeJSON(w, http.StatusOK, subJSON(*sub))
 }
 
@@ -332,7 +349,40 @@ func subJSON(s store.Subscription) map[string]any {
 	if s.Website != nil {
 		m["website"] = *s.Website
 	}
+	if s.IconHash != "" {
+		m["iconHash"] = s.IconHash
+	}
 	return m
+}
+
+func (h *Subscriptions) attachIcons(ctx context.Context, subs []store.Subscription) ([]store.Subscription, error) {
+	if h.Bridge == nil || h.Store == nil || len(subs) == 0 {
+		return subs, nil
+	}
+	ids := make([]string, len(subs))
+	for i, s := range subs {
+		ids[i] = h.Bridge.Namespace + "/" + s.FeedName
+	}
+	hashes, err := h.Store.IconHashes(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range subs {
+		subs[i].IconHash = hashes[h.Bridge.Namespace+"/"+subs[i].FeedName]
+	}
+	return subs, nil
+}
+
+func (h *Subscriptions) attachIcon(ctx context.Context, s *store.Subscription) error {
+	if s == nil || h.Bridge == nil || h.Store == nil {
+		return nil
+	}
+	hash, err := h.Store.IconHash(ctx, h.Bridge.Namespace+"/"+s.FeedName)
+	if err != nil {
+		return err
+	}
+	s.IconHash = hash
+	return nil
 }
 
 func validateFeedURL(raw string) error {
