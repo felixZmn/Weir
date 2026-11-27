@@ -4,13 +4,13 @@ metadata:
   name: {{ include "weir.fullname" . }}-manager
 rules:
   - apiGroups: ["weir.rss"]
-    resources: ["feeds", "subscriptions"]
+    resources: ["feeds"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["weir.rss"]
-    resources: ["feeds/status", "subscriptions/status"]
+    resources: ["feeds/status"]
     verbs: ["get", "update", "patch"]
   - apiGroups: ["weir.rss"]
-    resources: ["feeds/finalizers", "subscriptions/finalizers"]
+    resources: ["feeds/finalizers"]
     verbs: ["update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

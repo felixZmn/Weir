@@ -21,6 +21,7 @@ import (
 	weirv1a1 "github.com/felix/weir/api/v1alpha1"
 	"github.com/felix/weir/internal/controller"
 	"github.com/felix/weir/internal/fetch"
+	"github.com/felix/weir/internal/retire"
 	"github.com/felix/weir/internal/store"
 )
 
@@ -35,14 +36,24 @@ func main() {
 	var metricsAddr string
 	var probeAddr string
 	var enableLeaderElection bool
+	var retireSubscriptionCRD bool
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "metrics bind address")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "health probe bind address")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false, "enable leader election")
+	flag.BoolVar(&retireSubscriptionCRD, "retire-subscription-crd", false, "delete the retired Subscription CRD and exit")
 	opts := zap.Options{Development: true}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 	setupLog := ctrl.Log.WithName("setup")
+
+	if retireSubscriptionCRD {
+		if err := retire.Retire(context.Background(), ctrl.GetConfigOrDie(), os.Getenv("WATCH_NAMESPACE"), os.Getenv("RETIRE_DEPLOYMENT"), 180*time.Second); err != nil {
+			setupLog.Error(err, "unable to retire subscription CRD")
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 
 	cfg := loadFetchLimits(setupLog)
 	fetchClient := fetch.NewClient(cfg)
@@ -88,13 +99,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := (&controller.SubscriptionReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "unable to create Subscription controller")
-		os.Exit(1)
-	}
 	if err := (&controller.FeedReconciler{
 		Client: mgr.GetClient(),
 		Scheme: mgr.GetScheme(),

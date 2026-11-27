@@ -8,7 +8,6 @@ rules:
   - weir.rss
   resources:
   - feeds
-  - subscriptions
   verbs:
   - create
   - delete
@@ -21,14 +20,12 @@ rules:
   - weir.rss
   resources:
   - feeds/finalizers
-  - subscriptions/finalizers
   verbs:
   - update
 - apiGroups:
   - weir.rss
   resources:
   - feeds/status
-  - subscriptions/status
   verbs:
   - get
   - patch

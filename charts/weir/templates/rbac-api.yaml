@@ -12,9 +12,6 @@ rules:
   - apiGroups: ["weir.rss"]
     resources: ["feeds"]
     verbs: ["get", "list", "watch", "create", "delete"]
-  - apiGroups: ["weir.rss"]
-    resources: ["subscriptions"]
-    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

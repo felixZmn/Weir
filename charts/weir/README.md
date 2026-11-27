@@ -35,9 +35,11 @@ auth:
   onto this HTTP Service base
 
 API image defaults to `image.repository`/`image.tag` unless `api.image.*` is set.
-The API ServiceAccount may create/get/list/watch/delete Feeds and list
-Subscriptions (for GC co-counting with the 001 CR path). Feed ensure/delete
-failures are returned to the client as `5xx` (not silently ignored).
+The API ServiceAccount may create, get, list, watch, and delete Feeds. A
+follow in the library keeps a Feed, and the last follow for an address
+deletes it. Upgrades run a Job that deletes the retired Subscription
+custom resource definition after the operator is ready. Feed ensure and
+delete failures are returned to the client as `5xx`.
 
 ## Google Reader sync (feature 003)
 

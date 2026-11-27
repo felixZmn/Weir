@@ -59,23 +59,3 @@ func (b *Bridge) DeleteFeed(ctx context.Context, feedName string) error {
 	}
 	return client.IgnoreNotFound(b.Client.Delete(ctx, &feed))
 }
-
-// CountCRSubscriptions counts non-deleting Subscription CRs for a normalized URL.
-func CountCRSubscriptions(ctx context.Context, c client.Client, ns, normalized string) (int, error) {
-	var list weirv1a1.SubscriptionList
-	if err := c.List(ctx, &list, client.InNamespace(ns)); err != nil {
-		return 0, err
-	}
-	n := 0
-	for i := range list.Items {
-		s := &list.Items[i]
-		if s.DeletionTimestamp != nil {
-			continue
-		}
-		norm, err := urlhash.Normalize(s.Spec.URL)
-		if err == nil && norm == normalized {
-			n++
-		}
-	}
-	return n, nil
-}

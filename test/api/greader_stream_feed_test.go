@@ -201,3 +201,45 @@ func TestGreaderEditTitleAndFolder(t *testing.T) {
 		t.Fatalf("expected renamed title: %s", body)
 	}
 }
+
+func TestGreaderUnsubscribeLastFollowerDeletesFeed(t *testing.T) {
+	h := startHarness(t)
+	_, auth, _ := greaderLogin(t, h, "gc-greader", "gc-greader@example.com")
+	token := greaderEditToken(t, h, auth)
+	raw := "https://example.com/gc-greader-" + strings.ReplaceAll(t.Name(), "/", "-") + ".xml"
+	_, feedName, err := urlhash.NameFromURL(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"T": {token}, "ac": {"subscribe"}, "s": {"feed/" + raw}}
+	req, _ := http.NewRequest(http.MethodPost, h.Server.URL+"/reader/api/0/subscription/edit", strings.NewReader(form.Encode()))
+	req.Header.Set("Authorization", "GoogleLogin auth="+auth)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("subscribe %d %s", resp.StatusCode, readBody(t, resp))
+	}
+	_ = resp.Body.Close()
+	if !feedPresent(t, h, feedName) {
+		t.Fatal("feed was not ensured")
+	}
+	token = greaderEditToken(t, h, auth)
+	form = url.Values{"T": {token}, "ac": {"unsubscribe"}, "s": {"feed/" + raw}}
+	req, _ = http.NewRequest(http.MethodPost, h.Server.URL+"/reader/api/0/subscription/edit", strings.NewReader(form.Encode()))
+	req.Header.Set("Authorization", "GoogleLogin auth="+auth)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := readBody(t, resp)
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != "OK" {
+		t.Fatalf("unsubscribe %d %s", resp.StatusCode, body)
+	}
+	if feedPresent(t, h, feedName) {
+		t.Fatal("feed remains after the last sync unsubscribe")
+	}
+}

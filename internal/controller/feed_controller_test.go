@@ -3,6 +3,7 @@ package controller_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"image"
 	"image/png"
 	"net/http"
@@ -40,12 +41,10 @@ var _ = Describe("FeedReconciler", func() {
 		ns := "default"
 		_, feedName, err := urlhash.NameFromURL(srv.URL)
 		Expect(err).NotTo(HaveOccurred())
-
-		Expect(k8sClient.Create(ctx, &weirv1a1.Subscription{
-			ObjectMeta: metav1.ObjectMeta{Name: "feed-fetch-sub", Namespace: ns},
-			Spec:       weirv1a1.SubscriptionSpec{Owner: "ops", URL: srv.URL},
+		Expect(k8sClient.Create(ctx, &weirv1a1.Feed{
+			ObjectMeta: metav1.ObjectMeta{Name: feedName, Namespace: ns},
+			Spec:       weirv1a1.FeedSpec{URL: srv.URL},
 		})).To(Succeed())
-		reconcileSub(ctx, "feed-fetch-sub", ns)
 
 		cfg := fetch.Defaults()
 		cfg.FetchTimeout = 5 * time.Second
@@ -145,7 +144,7 @@ var _ = Describe("FeedReconciler", func() {
 		Expect(hits).To(Equal(1))
 	})
 
-	It("fetches once per feed and removes the feed with the last subscription", func() {
+	It("fetches once per feed and keeps the feed with no subscription objects", func() {
 		var hits int
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			hits++
@@ -154,11 +153,6 @@ var _ = Describe("FeedReconciler", func() {
 		DeferCleanup(srv.Close)
 		ctx := context.Background()
 		feedName := ensureFeed(ctx, "sched-share-a", srv.URL)
-		Expect(k8sClient.Create(ctx, &weirv1a1.Subscription{
-			ObjectMeta: metav1.ObjectMeta{Name: "sched-share-b", Namespace: "default"},
-			Spec:       weirv1a1.SubscriptionSpec{Owner: "ops", URL: srv.URL},
-		})).To(Succeed())
-		reconcileSub(ctx, "sched-share-b", "default")
 
 		r := newFeedReconciler(5 * time.Second)
 		_, err := r.Reconcile(ctx, feedReq(feedName))
@@ -166,28 +160,79 @@ var _ = Describe("FeedReconciler", func() {
 		_, err = r.Reconcile(ctx, feedReq(feedName))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(hits).To(Equal(1))
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})).To(Succeed())
+	})
 
-		sub := &weirv1a1.Subscription{}
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "sched-share-a", Namespace: "default"}, sub)).To(Succeed())
-		Expect(k8sClient.Delete(ctx, sub)).To(Succeed())
-		reconcileSub(ctx, "sched-share-a", "default")
+	It("keeps a feed that has a library row", func() {
+		if os.Getenv("DATABASE_URL") == "" {
+			Skip("DATABASE_URL not set")
+		}
+		var hits int
+		body := atomWithEmbeddedIcon()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			_, _ = w.Write([]byte(body))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		feedName := ensureFeed(ctx, "lib-keep", srv.URL)
+		st := openIconStore()
+		followInStore(st, "lib-keep", srv.URL)
+
+		r := newFeedReconciler(5 * time.Second)
+		r.Store = st
+		_, err := r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hits).To(Equal(1))
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})).To(Succeed())
+	})
+
+	It("removes the feed when the last library row is gone", func() {
+		if os.Getenv("DATABASE_URL") == "" {
+			Skip("DATABASE_URL not set")
+		}
+		var hits int
+		body := atomWithEmbeddedIcon()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits++
+			_, _ = w.Write([]byte(body))
+		}))
+		DeferCleanup(srv.Close)
+		ctx := context.Background()
+		feedName := ensureFeed(ctx, "lib-last", srv.URL)
+		st := openIconStore()
+		first := followInStore(st, "lib-last-a", srv.URL)
+		second := followInStore(st, "lib-last-b", srv.URL)
+
+		r := newFeedReconciler(5 * time.Second)
+		r.Store = st
+		_, err := r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = r.Reconcile(ctx, feedReq(feedName))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(hits).To(Equal(1))
+
+		_, _, err = st.DeleteSubscriptionByIDForUser(ctx, first.UserID, first.ID)
+		Expect(err).NotTo(HaveOccurred())
 		_, err = r.Reconcile(ctx, feedReq(feedName))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(hits).To(Equal(1))
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})).To(Succeed())
 
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "sched-share-b", Namespace: "default"}, sub)).To(Succeed())
-		Expect(k8sClient.Delete(ctx, sub)).To(Succeed())
-		reconcileSub(ctx, "sched-share-b", "default")
-		_, err = r.Reconcile(ctx, feedReq(feedName))
+		_, _, err = st.DeleteSubscriptionByIDForUser(ctx, second.UserID, second.ID)
 		Expect(err).NotTo(HaveOccurred())
-		_, err = r.Reconcile(ctx, feedReq(feedName))
-		Expect(err).NotTo(HaveOccurred())
+		for i := 0; i < 3; i++ {
+			_, err = r.Reconcile(ctx, feedReq(feedName))
+			Expect(err).NotTo(HaveOccurred())
+		}
+		err = k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})
+		Expect(apierrors.IsNotFound(err)).To(BeTrue())
+
 		_, err = r.Reconcile(ctx, feedReq(feedName))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(hits).To(Equal(1))
-		err = k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, &weirv1a1.Feed{})
-		Expect(apierrors.IsNotFound(err)).To(BeTrue())
 	})
 
 	It("counts one outcome per completed check", func() {
@@ -338,6 +383,7 @@ var _ = Describe("FeedReconciler", func() {
 		DeferCleanup(srv.Close)
 		ctx := context.Background()
 		name := ensureFeed(ctx, "icon-store", srv.URL)
+		followInStore(st, "icon-store", srv.URL)
 		r := newFeedReconciler(5 * time.Second)
 		r.Store = st
 		before := outcomeCounts()
@@ -386,6 +432,7 @@ var _ = Describe("FeedReconciler", func() {
 		DeferCleanup(srv.Close)
 		ctx := context.Background()
 		name := ensureFeed(ctx, "icon-budget", srv.URL)
+		followInStore(st, "icon-budget", srv.URL)
 		r := newFeedReconciler(5 * time.Second)
 		r.Store = st
 		r.IconBudget = 200 * time.Millisecond
@@ -422,6 +469,7 @@ var _ = Describe("FeedReconciler", func() {
 		DeferCleanup(srv.Close)
 		ctx := context.Background()
 		name := ensureFeed(ctx, "icon-missing", srv.URL)
+		followInStore(st, "icon-missing", srv.URL)
 		r := newFeedReconciler(5 * time.Second)
 		r.Store = st
 		before := outcomeCounts()
@@ -470,14 +518,35 @@ func feedReq(name string) ctrl.Request {
 }
 
 func ensureFeed(ctx context.Context, subName, rawURL string) string {
+	_ = subName
 	_, feedName, err := urlhash.NameFromURL(rawURL)
 	Expect(err).NotTo(HaveOccurred())
-	Expect(k8sClient.Create(ctx, &weirv1a1.Subscription{
-		ObjectMeta: metav1.ObjectMeta{Name: subName, Namespace: "default"},
-		Spec:       weirv1a1.SubscriptionSpec{Owner: "ops", URL: rawURL},
-	})).To(Succeed())
-	reconcileSub(ctx, subName, "default")
+	err = k8sClient.Create(ctx, &weirv1a1.Feed{
+		ObjectMeta: metav1.ObjectMeta{Name: feedName, Namespace: "default"},
+		Spec:       weirv1a1.FeedSpec{URL: rawURL},
+	})
+	if apierrors.IsAlreadyExists(err) {
+		return feedName
+	}
+	Expect(err).NotTo(HaveOccurred())
 	return feedName
+}
+
+func followInStore(st *store.Store, subject, rawURL string) *store.Subscription {
+	ctx := context.Background()
+	user, err := st.UpsertByOIDCSub(ctx, subject, nil)
+	Expect(err).NotTo(HaveOccurred())
+	normalized, feedName, err := urlhash.NameFromURL(rawURL)
+	Expect(err).NotTo(HaveOccurred())
+	row, _, err := st.CreateSubscription(ctx, user.ID, rawURL, normalized, feedName, nil)
+	Expect(err).NotTo(HaveOccurred())
+	return row
+}
+
+func atomWithEmbeddedIcon() string {
+	return `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>t</title><icon>data:image/png;base64,` +
+		base64.StdEncoding.EncodeToString(tinyPNG()) +
+		`</icon><entry><id>g1</id><title>One</title><link href="https://example.com/1"/></entry></feed>`
 }
 
 func newFeedReconciler(timeout time.Duration) *controller.FeedReconciler {

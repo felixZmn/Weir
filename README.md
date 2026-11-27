@@ -12,7 +12,7 @@ The reader is a React app served by the API. NetNewsWire and Reeder can use the 
 
 | Piece | Role |
 | --- | --- |
-| Operator | Reconciles `Subscription` and `Feed`. Fetches RSS, Atom, and JSON Feed. |
+| Operator | Reconciles `Feed`. Fetches RSS, Atom, and JSON Feed. |
 | Postgres | Articles, per-user state, and sync sessions. Provisioned with Crunchy PGO. |
 | API | OIDC bearer tokens, library, articles, and the reader page. No general internet egress. |
 | Reader | React 19, Vite, and Mantine. Embedded in the API image. |

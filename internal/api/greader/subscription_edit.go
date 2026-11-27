@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/felix/weir/internal/api/feedbridge"
 	"github.com/felix/weir/internal/urlhash"
 	"github.com/google/uuid"
 )
@@ -157,14 +156,8 @@ func (a *API) doUnsubscribe(r *http.Request, userID uuid.UUID, raw string) error
 		return err
 	}
 	if n == 0 && a.Bridge != nil {
-		crCount, err := feedbridge.CountCRSubscriptions(r.Context(), a.Bridge.Client, a.Bridge.Namespace, normalized)
-		if err != nil {
+		if err := a.Bridge.DeleteFeed(r.Context(), urlhash.Name(normalized)); err != nil {
 			return err
-		}
-		if crCount == 0 {
-			if err := a.Bridge.DeleteFeed(r.Context(), urlhash.Name(normalized)); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

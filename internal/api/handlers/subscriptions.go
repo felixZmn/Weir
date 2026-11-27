@@ -312,19 +312,11 @@ func (h *Subscriptions) Delete(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "feed control plane unavailable")
 			return
 		}
-		crCount, err := feedbridge.CountCRSubscriptions(r.Context(), h.Bridge.Client, h.Bridge.Namespace, normalized)
-		if err != nil {
-			slog.Error("feed GC: count CR subscriptions failed", "err", err, "normalized_url", normalized)
-			writeError(w, http.StatusInternalServerError, "feed gc failed")
+		feedName := urlhash.Name(normalized)
+		if err := h.Bridge.DeleteFeed(r.Context(), feedName); err != nil {
+			slog.Error("feed delete failed", "err", err, "feed", feedName)
+			writeError(w, http.StatusInternalServerError, "feed delete failed")
 			return
-		}
-		if crCount == 0 {
-			feedName := urlhash.Name(normalized)
-			if err := h.Bridge.DeleteFeed(r.Context(), feedName); err != nil {
-				slog.Error("feed delete failed", "err", err, "feed", feedName)
-				writeError(w, http.StatusInternalServerError, "feed delete failed")
-				return
-			}
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -475,10 +467,6 @@ func releaseFeed(ctx context.Context, st *store.Store, bridge *feedbridge.Bridge
 	}
 	n, err := st.CountSubscriptionsByNormalizedURL(ctx, normalized)
 	if err != nil || n > 0 {
-		return
-	}
-	cr, err := feedbridge.CountCRSubscriptions(ctx, bridge.Client, bridge.Namespace, normalized)
-	if err != nil || cr > 0 {
 		return
 	}
 	if err := bridge.DeleteFeed(ctx, name); err != nil {

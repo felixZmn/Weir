@@ -52,7 +52,6 @@ type FeedReconciler struct {
 // +kubebuilder:rbac:groups=weir.rss,resources=feeds,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=weir.rss,resources=feeds/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=weir.rss,resources=feeds/finalizers,verbs=update
-// +kubebuilder:rbac:groups=weir.rss,resources=subscriptions,verbs=get;list;watch
 
 func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	var feed weirv1a1.Feed
@@ -89,7 +88,7 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		return r.fail(ctx, &feed, "ImmutableURL", "spec.url normalized identity changed")
 	}
 
-	subs, err := r.countSubscriptions(ctx, feed.Namespace, normalized)
+	subs, err := r.countSubscriptions(ctx, normalized)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -458,8 +457,8 @@ func feedHost(raw string) string {
 	return raw
 }
 
-// patchStatus writes Feed status with conflict retries so concurrent Subscription
-// reconciles do not surface noisy "object has been modified" errors.
+// patchStatus writes Feed status with conflict retries so concurrent updates
+// do not surface noisy "object has been modified" errors.
 func (r *FeedReconciler) patchStatus(ctx context.Context, feed *weirv1a1.Feed) error {
 	desired := feed.Status.DeepCopy()
 	key := types.NamespacedName{Name: feed.Name, Namespace: feed.Namespace}
@@ -561,30 +560,18 @@ func (r *FeedReconciler) finalize(ctx context.Context, feed *weirv1a1.Feed) (ctr
 	return ctrl.Result{}, nil
 }
 
-func (r *FeedReconciler) countSubscriptions(ctx context.Context, ns, normalized string) (int, error) {
-	var list weirv1a1.SubscriptionList
-	if err := r.List(ctx, &list, client.InNamespace(ns)); err != nil {
+// countSubscriptions is the number of library rows for the normalized address.
+// A nil store cannot see the library, so it returns 1 and the caller does not
+// delete the Feed. A store error is returned and the Feed is not deleted.
+func (r *FeedReconciler) countSubscriptions(ctx context.Context, normalized string) (int, error) {
+	if r.Store == nil {
+		return 1, nil
+	}
+	n, err := r.Store.CountSubscriptionsByNormalizedURL(ctx, normalized)
+	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for i := range list.Items {
-		s := &list.Items[i]
-		if s.DeletionTimestamp != nil {
-			continue
-		}
-		norm, err := urlhash.Normalize(s.Spec.URL)
-		if err == nil && norm == normalized {
-			n++
-		}
-	}
-	if r.Store != nil {
-		pgN, err := r.Store.CountSubscriptionsByNormalizedURL(ctx, normalized)
-		if err != nil {
-			return 0, err
-		}
-		n += int(pgN)
-	}
-	return n, nil
+	return int(n), nil
 }
 
 func (r *FeedReconciler) fail(ctx context.Context, feed *weirv1a1.Feed, reason, msg string) (ctrl.Result, error) {
