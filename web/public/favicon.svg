@@ -1,0 +1,6 @@
+<svg viewBox="0 0 32 32" width="32" height="32">
+  <rect width="32" height="32" fill="#f6f1e7"/>
+  <rect x="0.5" y="0.5" width="31" height="31" fill="none" stroke="#2c2a26" stroke-width="1"/>
+  <path fill="#2c2a26" d="M8 8h2.6l2.6 8.2L16 9.2l2.8 7L21.4 8H24l-4.2 12.2h-2.6L16 14.6l-1.2 5.6h-2.6z"/>
+  <rect x="8" y="21.6" width="16" height="2.2" fill="#c4654a"/>
+</svg>
