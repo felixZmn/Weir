@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { expect, type Page } from '@playwright/test'
-import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts'
+import { User, UserManager, WebStorageStateStore, type IdTokenClaims } from 'oidc-client-ts'
 
 const baseURL = process.env.WEIR_BASE_URL || 'http://127.0.0.1:8080'
 
@@ -35,7 +35,7 @@ export async function signInThroughIssuer(page: Page, username = `reader-${Date.
   await expect(page.getByText('All articles').first()).toBeVisible()
 }
 
-async function issueToken() {
+async function issueToken(username = 'reader') {
   const { config, document } = await discovery()
   const verifier = randomBytes(32).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
@@ -51,7 +51,7 @@ async function issueToken() {
   const login = await fetch(authorize, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ username: 'reader' }),
+    body: new URLSearchParams({ username }),
     redirect: 'manual',
   })
   const location = login.headers.get('location')
@@ -73,8 +73,9 @@ async function issueToken() {
   return { config, issued: await token.json() as { access_token: string; refresh_token?: string; id_token?: string; expires_in?: number } }
 }
 
-export async function storeAcceptedUser(page: Page) {
-  const { config, issued } = await issueToken()
+export async function storeAcceptedUser(page: Page, options?: { username?: string; profile?: Record<string, unknown> }) {
+  const username = options?.username ?? 'reader'
+  const { config, issued } = await issueToken(username)
   await page.goto('/')
   const store = {
     get length() {
@@ -106,6 +107,14 @@ export async function storeAcceptedUser(page: Page) {
     userStore: new WebStorageStateStore({ store }),
   })
   const now = Math.floor(Date.now() / 1000)
+  const profile = {
+    sub: username,
+    iss: config.issuer,
+    aud: config.audience,
+    exp: now + 3600,
+    iat: now,
+    ...options?.profile,
+  } as IdTokenClaims
   await userManager.storeUser(
     new User({
       access_token: issued.access_token,
@@ -113,7 +122,7 @@ export async function storeAcceptedUser(page: Page) {
       refresh_token: issued.refresh_token,
       id_token: issued.id_token,
       expires_at: now + (issued.expires_in ?? 3600),
-      profile: { sub: 'reader', iss: config.issuer, aud: config.audience, exp: now + 3600, iat: now },
+      profile,
     }),
   )
   await page.reload()

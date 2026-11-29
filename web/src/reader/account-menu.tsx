@@ -2,10 +2,11 @@ import { useRef, useState } from 'react'
 import { Menu } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useAuth } from 'react-oidc-context'
-import { DownloadSimpleIcon, SignOutIcon, UploadSimpleIcon, UserIcon } from '@phosphor-icons/react'
+import { DownloadSimpleIcon, SignOutIcon, UploadSimpleIcon } from '@phosphor-icons/react'
 import { api, apiErrorMessage, type OpmlPreview } from '../api/client'
 import { useUserManager } from '../auth/provider'
 import { signOut } from '../auth/session'
+import { AccountPortrait } from './account-portrait'
 import { ImportOpmlDialog } from './opml-dialogs'
 
 export function AccountMenu() {
@@ -67,7 +68,7 @@ export function AccountMenu() {
       <Menu trapFocus position="bottom-end" offset={6}>
         <Menu.Target>
           <button type="button" className="icon-button account-button" aria-label="Account">
-            <UserIcon weight="regular" aria-hidden />
+            <AccountPortrait profile={auth.user?.profile} />
           </button>
         </Menu.Target>
         <Menu.Dropdown>
