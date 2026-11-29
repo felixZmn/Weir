@@ -10,7 +10,7 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
-A maintainer accepts changes on the project's main line. Today, turning those changes into installable images and a chart that operators can follow is a manual release. This feature makes that release automatic: images are published only when their contents change, the chart is published so an operator's existing update tool can move a deployment forward, and newer dependencies are proposed without someone watching package lists. The maintainer still accepts changes. The automation does not upgrade any live cluster by itself.
+A maintainer accepts changes on the project's main line. Today, turning those changes into installable images and a chart that operators can follow is a manual release. This feature makes that release automatic: images are published only when their contents change, the chart is published so an operator's existing update tool can move a deployment forward, and newer dependencies are merged after their checks pass. Other changes still wait for a maintainer. The automation does not upgrade any live cluster by itself.
 
 ### User Story 1 - Publish images when they change (Priority: P1)
 
@@ -65,7 +65,7 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 1. **Given** direct dependencies have newer minor or patch versions, **When** the weekly scan runs, **Then** those updates for one ecosystem share one reviewable proposal, each major update has its own proposal, and the main line is unchanged.
 2. **Given** a security fix for a direct dependency is announced, **When** 24 hours have passed, **Then** a proposal for that fix exists even if the weekly scan has not run.
 3. **Given** one proposal fails its checks or conflicts with the main line, **When** the maintainer looks at the other proposals, **Then** proposals for the other ecosystems, for major updates, and for security fixes are still present and reviewable.
-4. **Given** a maintainer accepts a dependency proposal and its checks pass, **When** the change affects a shipped component or the chart, **Then** publication follows the same rules as any other accepted change.
+4. **Given** a Dependabot proposal passes verification, **When** the automerge workflow squash-merges it and the change affects a shipped component or the chart, **Then** publication follows the same rules as any other change on the main line.
 5. **Given** a proposal has not been accepted, or its checks fail, **When** consumers look at the published chart, **Then** the published chart and images are unchanged.
 6. **Given** someone who is not a maintainer proposes a change, **When** that proposal is verified, **Then** verification cannot publish images or a chart.
 
@@ -77,7 +77,7 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 - A publication is retried after a partial failure: already published immutable images are reused, and the chart is published only once a consistent set is available.
 - A change affects both shipped components: both images are published, then one chart version that references both.
 - The database image, and the database helper image the chart already uses for migration, are not built or published by this automation. A newer upstream database image is not pulled in by a chart publication.
-- A dependency update is a major or otherwise incompatible upgrade: it is still only a proposal until a maintainer accepts it.
+- A dependency update is a major or otherwise incompatible upgrade: it is merged after verification passes, and the publication stays unmarked unless a release label or trailer is present.
 - A proposed dependency update refers to a package the project does not directly use: no proposal is opened.
 - Publishing credentials are absent or rejected: nothing new is published, and the credentials are not written into the project.
 - An image is produced but its signature cannot be verified: it is not the image the chart offers to consumers.
@@ -102,7 +102,7 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 - **FR-013**: Overlapping publications MUST receive distinct versions and MUST NOT overwrite one another.
 - **FR-014**: The automation MUST open reviewable version proposals at least once a week, without a maintainer watching package lists. Minor and patch updates for one ecosystem share one proposal. Each major update has its own proposal.
 - **FR-015**: The automation MUST open a proposal for a security fix of a direct dependency within 24 hours of the fix being announced.
-- **FR-016**: A dependency proposal MUST NOT change the main line, the published images, or the published chart until a maintainer accepts it and its checks pass.
+- **FR-016**: A Dependabot proposal MUST NOT change the main line until verification succeeds. After that success, the automerge workflow MUST squash-merge it. A proposal that fails verification MUST NOT be merged and MUST publish nothing.
 - **FR-017**: A failing or conflicting dependency proposal MUST NOT remove or block proposals for another ecosystem, a major update, or a security fix.
 - **FR-018**: The automation MUST verify proposed changes before they can be accepted onto the main line. A change that fails verification MUST publish nothing.
 - **FR-019**: A change proposed by someone who is not a maintainer MUST be verifiable without granting it the ability to publish images or the chart.
@@ -131,8 +131,8 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 
 ## Assumptions
 
-- The only consumer-facing publications come from changes a maintainer has accepted onto the main line. Unmerged proposals are verified and then discarded or updated; they are not a release channel.
-- "Updated automatically" for dependencies means a proposal appears on its own. Applying it still takes a maintainer's acceptance. Unattended merging would let an incompatible upgrade move every consumer who follows the chart.
+- The only consumer-facing publications come from changes on the main line. A Dependabot proposal reaches the main line only after verification succeeds. Any other unmerged proposal is verified and then discarded or updated; it is not a release channel.
+- A dependency update that passes verification is squash-merged without a separate maintainer step. The merge carries no release mark, so a publication increments the patch number, including when the dependency update itself is major. A failed verification does not merge.
 - Direct dependencies are the libraries and chart dependencies the project declares, including the external steps the automation itself runs. Transitive dependencies are updated only by way of those direct declarations. Packages the project does not declare are ignored.
 - Security announcements are the public advisories for those direct dependencies. The 24-hour window starts when the advisory is public.
 - Minor and patch version updates share a proposal per ecosystem. A major update stays separate, so one incompatible upgrade does not ride along with the patch group. A failure inside the patch group can hold that group; it does not close the other ecosystems, the major proposals, or a security proposal.

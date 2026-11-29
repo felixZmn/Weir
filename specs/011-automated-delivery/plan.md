@@ -6,7 +6,7 @@
 
 ## Summary
 
-Publish the feed operator image, the reader API image, and the Weir Helm chart from GitHub Actions when an accepted change on `main` actually changes them. Images are built with ko, pushed to the existing `ghcr.io/felixzmn/weir` package, and signed with keyless cosign using GitHub's OIDC token. The chart is packaged with those image digests and pushed as an OCI artifact to `ghcr.io/felixzmn/weir/charts/weir`. A GitHub Release records which chart version belongs to which digests. Dependabot groups minor and patch updates into one pull request per ecosystem and leaves each major update as its own pull request. Security fixes are proposed by Dependabot alerts rather than the weekly schedule. Nothing in this feature upgrades a live cluster.
+Publish the feed operator image, the reader API image, and the Weir Helm chart from GitHub Actions when an accepted change on `main` actually changes them. Images are built with ko, pushed to the existing `ghcr.io/felixzmn/weir` package, and signed with keyless cosign using GitHub's OIDC token. The chart is packaged with those image digests and pushed as an OCI artifact to `ghcr.io/felixzmn/weir/charts/weir`. A GitHub Release records which chart version belongs to which digests. Dependabot groups minor and patch updates into one pull request per ecosystem and leaves each major update as its own pull request. A Dependabot pull request is squash-merged after the delivery workflow succeeds. Security fixes are proposed by Dependabot alerts rather than the weekly schedule. Nothing in this feature upgrades a live cluster.
 
 ## Technical Context
 

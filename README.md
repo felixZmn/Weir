@@ -58,7 +58,7 @@ The chart version and application version move together. An ordinary change incr
 
 GitHub Release `vX.Y.Z` records the source commit and the operator and API digests. Install that chart version from `oci://ghcr.io/felixzmn/weir/charts/weir` and do not set image tags. Before install, verify a digest with cosign against the `delivery.yml` workflow on `main`.
 
-Dependabot opens one pull request for the minor and patch updates in each of Go modules, npm, and GitHub Actions. A major update gets its own pull request. Security fixes stay separate. Those proposals publish nothing until they are merged. This repository does not upgrade a live cluster.
+Dependabot opens one pull request for the minor and patch updates in each of Go modules, npm, and GitHub Actions. A major update gets its own pull request. Security fixes stay separate. A Dependabot pull request that passes verification is squash-merged. A Go or npm merge then publishes under the same rules as any other change on `main`, as an ordinary patch. An Actions-only merge publishes nothing. This repository does not upgrade a live cluster.
 
 ## Sync clients
 

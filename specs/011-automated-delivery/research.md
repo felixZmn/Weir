@@ -14,6 +14,17 @@ Minor and patch version updates for one ecosystem share a group named `minor-and
 - One pull request per dependency keeps a single failure isolated, and it was the first choice. The maintainer asked for the minor and patch updates to share a pull request instead. A failure can now hold the rest of that group. Majors stay outside it.
 - `multi-ecosystem-groups` would put Go, npm, and Actions into one minor-and-patch pull request. A group limited to minor and patch in that form does not open the excluded major updates as their own pull requests. Rejected so that a major still gets a proposal.
 
+## Decision: Merge Dependabot after verify
+
+**Decision**: `.github/workflows/dependabot-automerge.yml` squash-merges a Dependabot pull request after the `delivery` workflow reports success. The merge workflow runs from `main` on `workflow_run`. The pull request job keeps a read-only token and cannot publish.
+
+**Rationale**: This private repository cannot use branch protection, so a required status check cannot hold a merge. GitHub auto-merge would merge as soon as the pull request is clean. Waiting for the completed `delivery` run is the gate that tests passed. `workflow_run` uses the workflow on `main`, so a dependency pull request cannot edit the merge step. The merge is an ordinary push, and publication then follows the path and digest rules. The merge has no release label, so the chart patch number increments.
+
+**Alternatives considered**:
+
+- `pull_request_target` with a write token. It runs the workflow from `main`, but it also checks out untrusted pull request code with that token. Rejected.
+- A write token on the `pull_request` job. Dependabot-triggered workflows are read-only unless permissions are widened on the pull request itself. That would let the proposal participate in its own merge. Rejected.
+
 ## Decision: Do not enable the Helm or Docker ecosystems
 
 **Decision**: Dependabot watches `gomod` (`/`), `npm` (`/web`), and `github-actions` (`/`). It does not watch `helm` or `docker`.
