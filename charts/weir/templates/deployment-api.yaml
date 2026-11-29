@@ -33,7 +33,14 @@ spec:
       {{- end }}
       containers:
         - name: api
-          image: "{{ .Values.api.image.repository | default .Values.image.repository }}:{{ .Values.api.image.tag | default .Values.image.tag }}"
+          {{- $apiRepo := .Values.api.image.repository | default .Values.image.repository }}
+          {{- if .Values.api.image.digest }}
+          image: "{{ $apiRepo }}@{{ .Values.api.image.digest }}"
+          {{- else if .Values.api.image.tag }}
+          image: "{{ $apiRepo }}:{{ .Values.api.image.tag }}"
+          {{- else }}
+          image: "{{ $apiRepo }}:{{ .Values.image.tag }}"
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: LISTEN_ADDR

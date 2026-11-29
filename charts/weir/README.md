@@ -4,6 +4,13 @@ Installs CRDs, operator Deployment, API Deployment/Service, RBAC,
 NetworkPolicies (operator + API), PGO `PostgresCluster`, and a post-install
 migration Job.
 
+Published versions are installed from `oci://ghcr.io/felixzmn/weir/charts/weir`
+at a chart version. Those packages pin `image.digest` and `api.image.digest`,
+so the install does not set image tags. A checkout of this directory still
+renders `repository:tag` while `digest` is empty. The migration image stays
+the chart's `postgres:16-alpine` helper. See the repository README for the
+release marks and the cosign identity.
+
 ## API auth (feature 002)
 
 Required values:

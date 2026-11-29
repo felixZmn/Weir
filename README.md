@@ -23,17 +23,17 @@ Fetching follows the publisher's advertised rhythm, recent quiet stretches, and 
 
 ## Install
 
-You need a Kubernetes cluster with [PGO](https://access.crunchydata.com/documentation/postgres-operator/latest) installed, a storage class (the chart defaults to `longhorn`), and images the cluster can pull. Default repository: `ghcr.io/felixzmn/weir`. Set the operator tag on `image.tag` and the API tag on `api.image.tag`.
+You need a Kubernetes cluster with [PGO](https://access.crunchydata.com/documentation/postgres-operator/latest) installed, a storage class (the chart defaults to `longhorn`), and images the cluster can pull. Published charts already pin the operator and API image digests. Install a version from the registry:
 
 ```bash
-helm upgrade --install weir ./charts/weir \
+helm upgrade --install weir oci://ghcr.io/felixzmn/weir/charts/weir \
+  --version <version> \
   --namespace weir --create-namespace \
-  --set image.repository=ghcr.io/felixzmn/weir \
-  --set image.tag=<operator-tag> \
-  --set api.image.tag=<api-tag> \
   --set auth.issuer=https://idp.example.com/application/o/weir/ \
   --set auth.audience=<client-id>
 ```
+
+Do not set `image.tag` or `api.image.tag` for that chart. A checkout of `charts/weir` still renders `repository:tag` when `digest` is empty, which is how a locally built image is selected.
 
 `auth.issuer` must match the token `iss`, and `auth.audience` must match `aud`. When pods cannot reach the public identity-provider address, set `auth.discoveryURL` and `auth.rewriteBase` to the in-cluster Service. Chart details, NetworkPolicy, and database secrets: [charts/weir/README.md](charts/weir/README.md).
 
@@ -49,6 +49,16 @@ make ko-build-api   # API image, including the reader
 ```
 
 `make ko-build-api` and `./hack/ko-build.sh` compile the API with `-tags weirweb`. A bare `ko build ./cmd/api` embeds the placeholder page instead of the reader.
+
+## Release
+
+A change on `main` is verified, then published only when an image or the chart actually changed. Documentation, specifications, and workflow-only edits publish nothing.
+
+The chart version and application version move together. An ordinary change increments the patch number. Label the pull request `release:incompatible`, or add a commit trailer `Release-As: incompatible`, to increment the minor number. Use `release:breaking` or `Release-As: breaking` to increment the major number. The first breaking release from `0.y.z` is `1.0.0`.
+
+GitHub Release `vX.Y.Z` records the source commit and the operator and API digests. Install that chart version from `oci://ghcr.io/felixzmn/weir/charts/weir` and do not set image tags. Before install, verify a digest with cosign against the `delivery.yml` workflow on `main`.
+
+Dependabot opens one pull request per Go module, npm package, or GitHub Action. Those proposals publish nothing until they are merged. This repository does not upgrade a live cluster.
 
 ## Sync clients
 
