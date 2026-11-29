@@ -10,11 +10,11 @@ import { ArticlePane } from './article-pane'
 import { MutationGate } from './article-mutations'
 import { LibraryNav } from './nav'
 
-const feedIcon = vi.fn(async () => new Blob([Uint8Array.from([1, 2, 3])], { type: 'image/png' }))
+const feedIcon = vi.fn(async (_feedName: string) => new Blob([Uint8Array.from([1, 2, 3])], { type: 'image/png' }))
 
 vi.mock('../api/client', () => ({
   api: {
-    feedIcon: (...args: unknown[]) => feedIcon(...args),
+    feedIcon: (feedName: string) => feedIcon(feedName),
     listArticles: vi.fn(async () => ({
       items: [
         {
