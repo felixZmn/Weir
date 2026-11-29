@@ -6,7 +6,7 @@
 
 ## Summary
 
-Publish the feed operator image, the reader API image, and the Weir Helm chart from GitHub Actions when an accepted change on `main` actually changes them. Images are built with ko, pushed to the existing `ghcr.io/felixzmn/weir` package, and signed with keyless cosign using GitHub's OIDC token. The chart is packaged with those image digests and pushed as an OCI artifact to `ghcr.io/felixzmn/weir/charts/weir`. A GitHub Release records which chart version belongs to which digests. Dependabot opens one pull request per direct Go module, npm package, and GitHub Action; security fixes are proposed by Dependabot alerts rather than the weekly schedule. Nothing in this feature upgrades a live cluster.
+Publish the feed operator image, the reader API image, and the Weir Helm chart from GitHub Actions when an accepted change on `main` actually changes them. Images are built with ko, pushed to the existing `ghcr.io/felixzmn/weir` package, and signed with keyless cosign using GitHub's OIDC token. The chart is packaged with those image digests and pushed as an OCI artifact to `ghcr.io/felixzmn/weir/charts/weir`. A GitHub Release records which chart version belongs to which digests. Dependabot groups minor and patch updates into one pull request per ecosystem and leaves each major update as its own pull request. Security fixes are proposed by Dependabot alerts rather than the weekly schedule. Nothing in this feature upgrades a live cluster.
 
 ## Technical Context
 
@@ -43,7 +43,7 @@ Publish the feed operator image, the reader API image, and the Weir Helm chart f
 | VII. Process isolation by risk | PASS | Operator and API stay separate images. The migration helper stays the upstream Postgres image |
 | VIII. Untrusted input is hostile | PASS | No new parser. Fork workflows get `contents: read` and cannot publish |
 | IX. Standard OIDC | PASS | No IdP change. The only OIDC use is GitHub's token for keyless signing |
-| X. Least privilege | PASS | ko images, non-root, cosign. Publish permissions are job-scoped: `packages: write`, `id-token: write`, and `contents: write` for the Release. Verify stays read-only |
+| X. Least privilege | PASS | ko images, non-root, cosign. Publish permissions are job-scoped: `packages: write`, `id-token: write`, `contents: write` for the Release, and `pull-requests: read` for release labels. Verify stays read-only |
 | XI. GitOps-able | PASS | One chart, including CRDs, pushed as an OCI artifact a Flux or Argo CD source can follow. No manual install step is added |
 | XII. Observability | PASS | No new product metric. The GitHub Release is the publication record |
 | XIII. Test the contract | PASS | Version, mark, and path rules are Go tests. Chart rendering is tested with Helm. Controller envtest runs in verify. No mock registry is required for those tests |
@@ -73,7 +73,7 @@ specs/011-automated-delivery/
 
 ```text
 .github/workflows/delivery.yml          # verify on every proposal; publish only on main
-.github/dependabot.yml                  # gomod, npm, github-actions; no groups
+.github/dependabot.yml                  # gomod, npm, github-actions; minor and patch grouped
 hack/release/version.go                 # next chart version from the current one and the mark
 hack/release/version_test.go
 hack/release/decide.go                  # which images and whether the chart publishes
@@ -95,7 +95,7 @@ No constitution violations require justification.
 
 ## Delivery design
 
-Publish and verify are jobs in `.github/workflows/delivery.yml`. Workflow permissions start empty. The verify job requests `contents: read`. The publish job requests `contents: write`, `packages: write`, and `id-token: write`, and runs only when `github.event_name == 'push'`, `github.ref == 'refs/heads/main'`, and `github.repository == 'felixZmn/Weir'`. Pull requests, including Dependabot and forks, run verify and skip publish. Do not use `pull_request_target`.
+Publish and verify are jobs in `.github/workflows/delivery.yml`. Workflow permissions start empty. The verify job requests `contents: read`. The publish job requests `contents: write`, `pull-requests: read`, `packages: write`, and `id-token: write`, and runs only when `github.event_name == 'push'`, `github.ref == 'refs/heads/main'`, and `github.repository == 'felixZmn/Weir'`. Pull requests, including Dependabot and forks, run verify and skip publish. Do not use `pull_request_target`.
 
 A push to `main` uses a concurrency group `publish` with `cancel-in-progress: false`, so two merges queue instead of picking the same next version.
 

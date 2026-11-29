@@ -99,6 +99,33 @@ func TestDecide(t *testing.T) {
 		}
 	})
 
+	t.Run("release tool alone publishes nothing", func(t *testing.T) {
+		plan, err := Decide(Input{Paths: []string{"hack/release/decide.go", ".github/workflows/delivery.yml"}, HasRelease: false})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan != (Plan{}) {
+			t.Fatalf("tooling plan = %+v", plan)
+		}
+	})
+
+	t.Run("release tool plus web still builds the api", func(t *testing.T) {
+		plan, err := Decide(Input{
+			Paths:            []string{"hack/release/publish.sh", "web/src/main.tsx"},
+			HasRelease:       true,
+			PreviousAPI:      "sha256:old",
+			APIDigest:        "sha256:new",
+			PreviousOperator: "sha256:op",
+			OperatorDigest:   "sha256:op",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !plan.BuildAPI || plan.BuildOperator || !plan.PublishAPI || plan.PublishOperator || !plan.PublishChart {
+			t.Fatalf("mixed plan = %+v", plan)
+		}
+	})
+
 	t.Run("unclassified path", func(t *testing.T) {
 		plan, err := Decide(Input{Paths: []string{"hack/unknown.sh"}})
 		if err == nil {

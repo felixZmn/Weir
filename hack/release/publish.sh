@@ -32,10 +32,14 @@ for path in "${paths[@]+"${paths[@]}"}"; do
 done
 for commit in "${commits[@]+"${commits[@]}"}"; do
   args+=(--message "$(git log -1 --format=%B "$commit")")
+  if ! labels="$(gh api --jq '.[].labels[].name' "repos/${GITHUB_REPOSITORY}/commits/${commit}/pulls")"; then
+    echo "could not read pull request labels for ${commit}" >&2
+    exit 1
+  fi
   while IFS= read -r label; do
     [[ -z "$label" ]] && continue
     args+=(--label "$label")
-  done < <(gh api --jq '.[].labels[].name' "repos/${GITHUB_REPOSITORY}/commits/${commit}/pulls")
+  done <<< "$labels"
 done
 
 current="0.1.0"

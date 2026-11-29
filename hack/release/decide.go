@@ -131,7 +131,7 @@ func matchPath(path, rule string) bool {
 }
 
 func isIgnored(path string) bool {
-	for _, prefix := range []string{"specs/", ".specify/", ".opencode/", ".github/", "test/", "db/"} {
+	for _, prefix := range []string{"specs/", ".specify/", ".opencode/", ".github/", "hack/release/", "test/", "db/"} {
 		base := strings.TrimSuffix(prefix, "/")
 		if path == base || strings.HasPrefix(path, prefix) {
 			return true

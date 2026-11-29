@@ -87,10 +87,10 @@ A Dependabot pull request. It is not a publication record.
 | Field | Rule |
 |-------|------|
 | Ecosystem | `gomod`, `npm`, or `github-actions` |
-| Dependency | One direct module, package, or action |
+| Dependency | One grouped set of minor and patch updates for an ecosystem, or one major update |
 | From / to | Current declared version → newer released version, or the minimum patched version for a security alert |
 | Effect on `main` | None until a maintainer merges it and verify passes |
-| Isolation | A failed or conflicted proposal does not close the others |
+| Isolation | A failed group does not close another ecosystem, a major update, or a security fix |
 
 ## Path classes
 
@@ -99,7 +99,7 @@ A Dependabot pull request. It is not a publication record.
 | Operator input | `cmd/main.go`, `api/`, `internal/controller/`, `internal/fetch/`, `internal/icon/`, `internal/metrics/`, `internal/parse/`, `internal/retire/`, `internal/sanitize/`, `internal/schedule/`, `internal/store/`, `internal/urlhash/`, `go.mod`, `go.sum`, `Makefile`, `hack/ko-build.sh` | Build the operator |
 | API input | `cmd/api/`, `internal/api/`, `internal/opml/`, `internal/secrethash/`, `internal/store/`, `web/`, `go.mod`, `go.sum`, `Makefile`, `hack/ko-build.sh` | Build the API, including the reader bundle |
 | Chart input | `charts/weir/` | Chart is a publication candidate even if both digests match |
-| Ignored | `specs/`, `.specify/`, `.opencode/`, `.github/`, `test/`, `db/`, root `README.md`, other root markdown | No image build and no chart publication from these paths alone |
+| Ignored | `specs/`, `.specify/`, `.opencode/`, `.github/`, `hack/release/`, `test/`, `db/`, root `README.md`, other root markdown | No image build and no chart publication from these paths alone |
 | Unclassified | Anything else | Fail the publish job |
 
 `internal/store/`, `go.mod`, `go.sum`, `Makefile`, and `hack/ko-build.sh` sit in both image classes because both binaries take them as input. Ignored paths never override an input path in the same push: if a push contains both a spec and `web/`, the API still builds.

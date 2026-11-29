@@ -58,13 +58,13 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 
 **Why this priority**: Staying current on dependencies is explicitly requested, and it is independently useful before any release automation exists. It is second because a failed or unreviewed dependency change must not move consumer deployments.
 
-**Independent Test**: With no maintainer watching package lists for a week, confirm each direct dependency that gained a newer version has its own proposal, a known security fix appears within 24 hours of its announcement, and rejecting or failing one proposal leaves the others and the published chart untouched.
+**Independent Test**: With no maintainer watching package lists for a week, confirm minor and patch updates for each ecosystem share one proposal, each major update has its own proposal, a known security fix appears within 24 hours of its announcement, and rejecting one proposal leaves the other proposals and the published chart untouched.
 
 **Acceptance Scenarios**:
 
-1. **Given** a direct dependency has a newer released version, **When** the weekly scan runs, **Then** a separate reviewable proposal exists for that dependency and the main line is unchanged.
+1. **Given** direct dependencies have newer minor or patch versions, **When** the weekly scan runs, **Then** those updates for one ecosystem share one reviewable proposal, each major update has its own proposal, and the main line is unchanged.
 2. **Given** a security fix for a direct dependency is announced, **When** 24 hours have passed, **Then** a proposal for that fix exists even if the weekly scan has not run.
-3. **Given** one proposal fails its checks or conflicts with the main line, **When** the maintainer looks at the other proposals, **Then** those other proposals are still present and reviewable.
+3. **Given** one proposal fails its checks or conflicts with the main line, **When** the maintainer looks at the other proposals, **Then** proposals for the other ecosystems, for major updates, and for security fixes are still present and reviewable.
 4. **Given** a maintainer accepts a dependency proposal and its checks pass, **When** the change affects a shipped component or the chart, **Then** publication follows the same rules as any other accepted change.
 5. **Given** a proposal has not been accepted, or its checks fail, **When** consumers look at the published chart, **Then** the published chart and images are unchanged.
 6. **Given** someone who is not a maintainer proposes a change, **When** that proposal is verified, **Then** verification cannot publish images or a chart.
@@ -100,10 +100,10 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 - **FR-011**: A failed chart publication MUST leave the previous chart version installable and unchanged.
 - **FR-012**: Published image identities and chart versions MUST be immutable. A repeated run MUST NOT replace a published version with different contents.
 - **FR-013**: Overlapping publications MUST receive distinct versions and MUST NOT overwrite one another.
-- **FR-014**: The automation MUST open a separate reviewable proposal for each direct dependency that has a newer released version, at least once a week, without a maintainer watching package lists.
+- **FR-014**: The automation MUST open reviewable version proposals at least once a week, without a maintainer watching package lists. Minor and patch updates for one ecosystem share one proposal. Each major update has its own proposal.
 - **FR-015**: The automation MUST open a proposal for a security fix of a direct dependency within 24 hours of the fix being announced.
 - **FR-016**: A dependency proposal MUST NOT change the main line, the published images, or the published chart until a maintainer accepts it and its checks pass.
-- **FR-017**: A failing or conflicting dependency proposal MUST NOT remove or block other dependency proposals.
+- **FR-017**: A failing or conflicting dependency proposal MUST NOT remove or block proposals for another ecosystem, a major update, or a security fix.
 - **FR-018**: The automation MUST verify proposed changes before they can be accepted onto the main line. A change that fails verification MUST publish nothing.
 - **FR-019**: A change proposed by someone who is not a maintainer MUST be verifiable without granting it the ability to publish images or the chart.
 - **FR-020**: The automation MUST NOT upgrade or modify a live cluster. Upgrades remain the consumer's update tool acting on a published chart version.
@@ -114,7 +114,7 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 - **Shipped component**: The feed-fetching component or the reader component. Each has a published image identity. The database and its migration helper are outside this set.
 - **Published image**: An immutable, signed image for one shipped component, produced from one accepted change, and safe for a later chart version to keep referencing.
 - **Chart release**: One immutable chart version that records the application version and the exact image identity of each shipped component. Consumers follow these releases.
-- **Dependency proposal**: A reviewable suggestion to move one direct dependency from its current version to a newer released version. It does not publish anything until it is accepted.
+- **Dependency proposal**: A reviewable suggestion to move direct dependencies to newer released versions. Minor and patch updates for one ecosystem share a proposal. A major update is its own proposal. A proposal does not publish anything until it is accepted.
 - **Publication**: The ordered result of one accepted main-line change: the images that needed publishing, then at most one chart release that references the resulting image set.
 
 ## Success Criteria *(mandatory)*
@@ -125,7 +125,7 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 - **SC-002**: A change that affects neither shipped component nor the chart produces no new image and no new chart version.
 - **SC-003**: After a chart publication, a consumer can install that chart version with an update tool and no image-reference edits, and the installed components match the images from that same publication.
 - **SC-004**: Every image referenced by a chart version consumers follow verifies as published by this project. An unverifiable image is never the one those chart versions reference.
-- **SC-005**: Over any four-week period in which maintainers do not watch package lists, every direct dependency that released a newer version has its own proposal, and a known security fix is proposed within 24 hours of its announcement.
+- **SC-005**: Over any four-week period in which maintainers do not watch package lists, every direct dependency that released a newer minor or patch version is included in its ecosystem's grouped proposal, every major update has its own proposal, and a known security fix is proposed within 24 hours of its announcement.
 - **SC-006**: After a failed publication, an unauthorized attempt, or a rejected proposal, the chart version consumers already follow still installs and is unchanged.
 - **SC-007**: A maintainer can match each published chart version to the image identity of each shipped component without inspecting a cluster.
 
@@ -135,7 +135,7 @@ A maintainer finds proposed dependency updates waiting for review, including sec
 - "Updated automatically" for dependencies means a proposal appears on its own. Applying it still takes a maintainer's acceptance. Unattended merging would let an incompatible upgrade move every consumer who follows the chart.
 - Direct dependencies are the libraries and chart dependencies the project declares, including the external steps the automation itself runs. Transitive dependencies are updated only by way of those direct declarations. Packages the project does not declare are ignored.
 - Security announcements are the public advisories for those direct dependencies. The 24-hour window starts when the advisory is public.
-- One proposal covers one dependency, so a single failure stays isolated.
+- Minor and patch version updates share a proposal per ecosystem. A major update stays separate, so one incompatible upgrade does not ride along with the patch group. A failure inside the patch group can hold that group; it does not close the other ecosystems, the major proposals, or a security proposal.
 - Ordinary publications increment the patch number from the current chart version, `0.1.0`. The maintainer marks incompatible and breaking changes at acceptance time; unmarked changes stay patch releases.
 - Consumers already install this chart with their own update tooling. This feature publishes versions that tooling can follow. It does not operate those clusters, choose their update policy, or approve their upgrades.
 - Images and the chart are published to the registry operators already use to install Weir. Publication does not add a second distribution channel.

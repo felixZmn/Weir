@@ -10,13 +10,13 @@ File: `.github/dependabot.yml`, version 2.
 | `npm` | `/web` | weekly | 20 |
 | `github-actions` | `/` | weekly | 20 |
 
-No `groups`. No `multi-ecosystem-groups`. No `ignore`. Major updates are proposals too.
+Each ecosystem has a `minor-and-patch` group for version updates. The group matches every dependency and includes only `minor` and `patch`. A major update is not in that group, so it stays its own pull request. There is no `multi-ecosystem-groups` entry and no `ignore`. `applies-to` is `version-updates`, so security updates stay on the alert path.
 
 Do not add `helm` or `docker`. Those ecosystems would propose image tag changes inside `charts/weir` and `test/oidc/compose.yaml`, including the Postgres images this automation must leave alone.
 
 ## One proposal
 
-Each open version pull request updates one direct dependency. A module, an npm package, and an action are separate proposals even when they are detected on the same day. Transitive Go and npm dependencies move only because a direct declaration moved.
+Minor and patch version updates for one ecosystem share one pull request. Go modules, npm packages, and GitHub Actions stay in separate pull requests. A major update of any one dependency is its own pull request. Transitive Go and npm dependencies move only because a direct declaration moved.
 
 ## Security fixes
 

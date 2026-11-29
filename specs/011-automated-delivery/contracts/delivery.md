@@ -21,9 +21,9 @@ Workflow token starts with no permissions.
 | Job | Permissions |
 |-----|-------------|
 | Verify | `contents: read` |
-| Publish | `contents: write`, `packages: write`, `id-token: write` |
+| Publish | `contents: write`, `pull-requests: read`, `packages: write`, `id-token: write` |
 
-`contents: write` is only for creating the GitHub Release and its tag. Publish does not push commits.
+`contents: write` is only for creating the GitHub Release and its tag. Publish does not push commits. `pull-requests: read` is only so the job can load labels from `GET /repos/felixZmn/Weir/commits/{sha}/pulls`. If that call fails, the job stops before it publishes. An empty label list is a successful call.
 
 ## Concurrency
 

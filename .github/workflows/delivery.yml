@@ -54,6 +54,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
+      pull-requests: read
       packages: write
       id-token: write
     steps:

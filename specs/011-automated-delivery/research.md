@@ -4,12 +4,15 @@
 
 **Decision**: Use Dependabot version updates and Dependabot security updates. Do not install Renovate.
 
-**Rationale**: The updater has to live in the GitHub ecosystem the repository already uses, open one reviewable proposal per direct dependency, and open security fixes without waiting for the weekly scan. Dependabot is built into GitHub. It needs no app and no personal access token. Version updates come from `.github/dependabot.yml`. Security updates are a separate GitHub feature: when a Dependabot alert is raised, Dependabot opens a pull request for the minimum patched version, and that path is not the weekly schedule. GitHub's default three-day cooldown applies to version updates only, so a security fix is not delayed by it, while an ordinary release still has a short wait before a proposal appears. A four-week window still covers every version that remains current after that cooldown.
+**Rationale**: The updater has to live in the GitHub ecosystem the repository already uses, open reviewable version proposals, and open security fixes without waiting for the weekly scan. Dependabot is built into GitHub. It needs no app and no personal access token. Version updates come from `.github/dependabot.yml`. Security updates are a separate GitHub feature: when a Dependabot alert is raised, Dependabot opens a pull request for the minimum patched version, and that path is not the weekly schedule. GitHub's default three-day cooldown applies to version updates only, so a security fix is not delayed by it, while an ordinary release still has a short wait before a proposal appears. A four-week window still covers every version that remains current after that cooldown.
+
+Minor and patch version updates for one ecosystem share a group named `minor-and-patch`. Major updates are outside that group, so each major stays its own pull request. The group applies to version updates only. Go, npm, and GitHub Actions are separate groups because a cross-ecosystem group that excludes majors does not open those major pull requests.
 
 **Alternatives considered**:
 
-- Renovate, as a GitHub App or as an Actions workflow, can also open one pull request per dependency when grouping is turned off. It needs a third-party app or a token that can open pull requests. That is a second credential and a second vendor for a result Dependabot already provides. Rejected.
-- Grouping Go or npm updates into one pull request would make one failure block unrelated bumps. The spec requires the opposite. Dependabot's `groups` and `multi-ecosystem-groups` are not used.
+- Renovate, as a GitHub App or as an Actions workflow, can also open grouped proposals. It needs a third-party app or a token that can open pull requests. That is a second credential and a second vendor for a result Dependabot already provides. Rejected.
+- One pull request per dependency keeps a single failure isolated, and it was the first choice. The maintainer asked for the minor and patch updates to share a pull request instead. A failure can now hold the rest of that group. Majors stay outside it.
+- `multi-ecosystem-groups` would put Go, npm, and Actions into one minor-and-patch pull request. A group limited to minor and patch in that form does not open the excluded major updates as their own pull requests. Rejected so that a major still gets a proposal.
 
 ## Decision: Do not enable the Helm or Docker ecosystems
 
@@ -47,9 +50,9 @@
 
 ## Decision: Digest compare decides "when required"; paths only choose what to build
 
-**Decision**: Path sets choose which images to build. The published digest decides whether an image is new. The chart publishes when a digest is new or when `charts/weir/**` differs from the source commit recorded on the latest release. A path that is neither an input nor an ignored documentation path fails the job.
+**Decision**: Path sets choose which images to build. The published digest decides whether an image is new. The chart publishes when a digest is new or when `charts/weir/**` differs from the source commit recorded on the latest release. `hack/release/` is ignored with the workflow and the docs: changing the publisher does not itself publish an image. A path that is neither an input nor an ignored path fails the job.
 
-**Rationale**: Path filters alone miss shared packages and also fire on test-only edits. `internal/store` is imported by both `cmd/main.go` and `cmd/api/main.go`, so a store change must build both images; the digest then shows whether each binary actually changed. Ignoring `specs/`, root docs, `.github/`, and `test/` keeps a documentation or workflow edit from publishing. Failing closed on an unknown path means a new package cannot skip publication by being absent from the list.
+**Rationale**: Path filters alone miss shared packages and also fire on test-only edits. `internal/store` is imported by both `cmd/main.go` and `cmd/api/main.go`, so a store change must build both images; the digest then shows whether each binary actually changed. Ignoring `specs/`, root docs, `.github/`, `hack/release/`, and `test/` keeps a documentation, workflow, or publisher edit from publishing. Failing closed on an unknown path means a new package cannot skip publication by being absent from the list.
 
 **Alternatives considered**:
 
