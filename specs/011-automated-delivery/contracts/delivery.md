@@ -56,8 +56,8 @@ A push of ignored paths publishes nothing even when no Release exists yet. The f
 
 ## Image contract
 
-- Operator command: `ko build ./cmd --bare --push=false`. ko must not contact the registry.
-- API command: web build, then `GOFLAGS=-tags=weirweb ko build ./cmd/api --bare --push=false`. A bare `ko build ./cmd/api` does not satisfy this contract. `make ko-build-api` is the same sequence only when its ko invocation is also `--push=false`.
+- Operator command: `KO_DOCKER_REPO=ko.local ko build ./cmd --bare --push=false`. `ko.local` loads the image into the local daemon. ko must not contact the registry. An empty `KO_DOCKER_REPO` makes ko 0.17.1 reject the image name `:latest`.
+- API command: web build, then `KO_DOCKER_REPO=ko.local GOFLAGS=-tags=weirweb ko build ./cmd/api --bare --push=false`. A bare `ko build ./cmd/api` does not satisfy this contract. `make ko-build-api` is the same sequence only when its ko invocation is also `--push=false` and does not push.
 - Registry login uses `GITHUB_TOKEN`.
 - Push the local image with crane using only the work tag `operator-<commit>` or `api-<commit>` on `ghcr.io/felixzmn/weir`. Do not pass `latest`, and do not let ko push.
 - Sign `ghcr.io/felixzmn/weir@<digest>` with `cosign sign --yes` immediately after that push. Then `cosign verify` with:
