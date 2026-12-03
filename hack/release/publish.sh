@@ -106,24 +106,26 @@ push_image() {
   # This function runs inside a command substitution, which disables set -e.
   # ko 0.17.1 with an empty repository names the image ":latest" and fails.
   # ko.local loads it into the daemon. crane applies the work tag; ko does not push.
+  # This function's stdout is the digest only. Progress and tool chatter go to stderr
+  # so digests written into values.yaml stay free of ANSI and other control bytes.
   if [[ "$name" == "operator" ]]; then
     ref="$(KO_DOCKER_REPO=ko.local ko build ./cmd --bare --push=false | tail -1)" || exit 1
   else
-    (cd web && npm ci && npm run build) || exit 1
+    (cd web && npm ci && npm run build) >&2 || exit 1
     ref="$(KO_DOCKER_REPO=ko.local GOFLAGS=-tags=weirweb ko build ./cmd/api --bare --push=false | tail -1)" || exit 1
   fi
   if [[ -z "$ref" ]]; then
     echo "ko did not print an image reference" >&2
     exit 1
   fi
-  docker save "$ref" -o "$tar" || exit 1
+  docker save "$ref" -o "$tar" >&2 || exit 1
   pushed="$(crane push "$tar" "$tag" | tail -1)" || exit 1
   rm -f "$tar"
   if [[ -z "$pushed" ]]; then
     echo "crane did not print a digest for ${tag}" >&2
     exit 1
   fi
-  cosign sign --yes "$pushed" || exit 1
+  cosign sign --yes "$pushed" >&2 || exit 1
   if ! cosign verify "$pushed" --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" >/dev/null; then
     crane delete "$tag" || true
     echo "signature failed for ${tag}" >&2
@@ -132,13 +134,24 @@ push_image() {
   crane digest "$tag"
 }
 
+digest_only() {
+  local raw="$1"
+  local d
+  d="$(printf '%s\n' "$raw" | grep -E '^sha256:[0-9a-f]+$' | tail -1)"
+  if [[ -z "$d" ]]; then
+    echo "expected a sha256 digest on stdout, got: ${raw@Q}" >&2
+    return 1
+  fi
+  printf '%s\n' "$d"
+}
+
 op_digest="$prev_op"
 api_digest="$prev_api"
 if [[ "$build_op" == "true" ]]; then
-  op_digest="$(push_image operator)" || exit 1
+  op_digest="$(digest_only "$(push_image operator)")" || exit 1
 fi
 if [[ "$build_api" == "true" ]]; then
-  api_digest="$(push_image api)" || exit 1
+  api_digest="$(digest_only "$(push_image api)")" || exit 1
 fi
 
 if ! second="$(plan "$op_digest" "$api_digest")"; then
