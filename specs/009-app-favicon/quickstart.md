@@ -47,13 +47,12 @@ A request for `/v1/articles` is still JSON `401`, not the HTML document.
 Open the sign-in page, the library, and one article as three tabs beside
 other sites.
 
-- Each Weir tab shows the W on warm paper with the terracotta bar, and the
-  title Weir.
+- Each Weir tab shows the article mark on warm paper, and the title Weir.
 - The open article's tab does not show that feed's picture.
 - A bookmark saved from the sign-in page and one saved from the article
   show that same icon and the name Weir.
 - Adding the site to a home screen or pinning it shows the same mark, and
-  a rounded crop still contains the whole W.
+  a rounded crop still contains the headline, the rule, and the lines.
 - The header still reads Weir, and the library control is still the books
   picture.
 

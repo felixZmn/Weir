@@ -34,10 +34,11 @@ describe('application icon', () => {
     expect(hasLink(html, { rel: 'icon', href: '/favicon-32.png', type: 'image/png', sizes: '32x32' })).toBe(true)
   })
 
-  it('draws the W in the reader colors with no external reference', () => {
+  it('draws the article mark in the reader colors with no external reference', () => {
     expect(svg).toContain('#f6f1e7')
     expect(svg).toContain('#2c2a26')
     expect(svg).toContain('#c4654a')
+    expect(svg).toContain('#5c564e')
     expect(svg.toLowerCase()).not.toContain('script')
     expect(svg.toLowerCase()).not.toContain('foreignobject')
     expect(svg).not.toContain('http:')

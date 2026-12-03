@@ -12,7 +12,7 @@ The drawing and the file list are [data-model.md](../data-model.md).
 | Sign-in page, library, and an open article | The same mark. An article does not switch the tab to a feed picture |
 | Bookmark created from any reader page | The same mark and the name Weir |
 | History and the tab switcher | The same mark |
-| Home-screen shortcut or pinned site | The same mark at a larger size. A circular or rounded crop still contains the whole W and the bar |
+| Home-screen shortcut or pinned site | The same mark at a larger size. A circular or rounded crop still contains the headline, the rule, and the lines |
 | Bookmark or shortcut saved before this mark existed | Unchanged until the browser refreshes the icon it stored |
 
 ## What the page does not change
@@ -47,10 +47,10 @@ request that path directly.
 
 ## Drawing
 
-On a square canvas the ground is `#f6f1e7` to the edge. The W is filled
-`#2c2a26`. The bar under it is `#c4654a`. Both sit in the centered 60% of
-the square. An ink stroke one unit wide on a 32-unit canvas lies on the
-outer edge. The SVG is shapes and fills only.
+On a square canvas the ground is `#f6f1e7` to the edge. The headline is a
+short `#2c2a26` bar. The rule under it is a shorter `#c4654a` bar. The body
+is four `#5c564e` lines, and the last line is shorter. There is no frame.
+The SVG is shapes and fills only.
 
 ## How it is served
 

@@ -7,8 +7,9 @@
 ## Summary
 
 Give Weir one application icon so a tab, a bookmark, and a home-screen
-shortcut show the same mark as the reader. The mark is a dark-ink W on the
-reader's warm paper, with the terracotta accent as a bar under the letter.
+shortcut show the same mark as the reader. The mark is a small article
+on the reader's warm paper: a short ink headline, a short terracotta rule,
+and quieter body lines.
 It is a static file set shipped with the existing reader build. The API
 already serves those files. No feed icon, library control, database row, or
 cluster object changes.
@@ -40,10 +41,10 @@ migration.
 Opening the reader does not fetch it from anywhere but this site.
 
 **Constraints**: Constitution v1.0.0. Colors are the ones already on the
-page: paper `#f6f1e7`, ink `#2c2a26`, accent `#c4654a`. The letter and the
-accent bar stay inside the center 60% of the square. The header word, the
-library control, and feed pictures stay as they are. The untagged API
-placeholder page is not the reader and is left alone.
+page: paper `#f6f1e7`, ink `#2c2a26`, body `#5c564e`, accent `#c4654a`.
+The headline, the rule, and the lines stay inside a circular crop. The
+header word, the library control, and feed pictures stay as they are. The
+untagged API placeholder page is not the reader and is left alone.
 
 **Scale/Scope**: One mark for every visitor, on every reader page, before
 and after sign-in.
