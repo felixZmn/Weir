@@ -11,15 +11,17 @@ One square picture shared by every visitor.
 
 | Field | Value |
 |-------|--------|
-| Letter | W, filled, ink `#2c2a26` |
 | Ground | Paper `#f6f1e7`, full bleed to the canvas edge |
-| Accent | Terracotta `#c4654a` bar under the letter, about the letter's width |
-| Edge | Ink stroke, one unit on a 32-unit canvas, on the outer edge |
-| Safe area | The letter and the bar lie inside the centered 60% of the square |
+| Headline | Short ink `#2c2a26` bar at the top of the page |
+| Accent | Short terracotta `#c4654a` rule under the headline |
+| Body | Four lines in `#5c564e`, the last one shorter |
+| Edge | No frame |
 | Identity | The same drawing at every size. No per-person and no per-feed variant |
 
 The colors are the ones already used by the reader page: the paper
-background, the header ink, and the terracotta emphasis.
+background, the header ink, the quieter body text, and the terracotta
+emphasis. The terracotta is a short rule, the way the reader uses it as
+an accent.
 
 ## Files
 
