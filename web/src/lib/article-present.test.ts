@@ -10,6 +10,11 @@ describe('article presentation', () => {
     expect(excerpt(long)).toHaveLength(160)
   })
 
+  it('decodes HTML entities in excerpts', () => {
+    expect(excerpt("<p>Iran&#39;s claim &amp; more</p>")).toBe("Iran's claim & more")
+    expect(excerpt('<p>Iran&#x27;s claim</p>')).toBe("Iran's claim")
+  })
+
   it('uses the first http or https image', () => {
     expect(thumbnail('<img src="https://cdn.example/a.jpg"><img src="https://cdn.example/b.jpg">')).toBe(
       'https://cdn.example/a.jpg',

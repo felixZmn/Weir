@@ -5,14 +5,8 @@ export function displayTitle(title: string | null | undefined): string {
 
 export function excerpt(html: string | null | undefined): string | null {
   if (!html) return null
-  const text = html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const text = (doc.body.textContent || '').replace(/\s+/g, ' ').trim()
   if (!text) return null
   return text.length > 160 ? text.slice(0, 160) : text
 }
