@@ -2,56 +2,41 @@ package release
 
 import "testing"
 
-func TestNext(t *testing.T) {
+func TestApply(t *testing.T) {
 	cases := []struct {
-		current string
-		mark    string
+		version string
+		level   string
 		want    string
 	}{
-		{"0.1.0", "", "0.1.1"},
-		{"0.1.4", "incompatible", "0.2.0"},
-		{"0.4.2", "breaking", "1.0.0"},
-		{"1.2.3", "breaking", "2.0.0"},
-		{"1.2.3", "incompatible", "1.3.0"},
+		{"1.4.2", "patch", "1.4.3"},
+		{"1.4.2", "minor", "1.5.0"},
+		{"1.4.2", "major", "2.0.0"},
+		{"0.0.0", "patch", "0.0.1"},
+		{"0.0.0", "minor", "0.1.0"},
+		{"0.0.0", "major", "1.0.0"},
+		{"0.4.2", "major", "1.0.0"},
+		{"1.9.9", "minor", "1.10.0"},
 	}
 	for _, tc := range cases {
-		got, err := Next(tc.current, tc.mark)
+		got, err := Apply(tc.version, tc.level)
 		if err != nil {
-			t.Fatalf("Next(%q, %q): %v", tc.current, tc.mark, err)
+			t.Fatalf("Apply(%q, %q): %v", tc.version, tc.level, err)
 		}
 		if got != tc.want {
-			t.Fatalf("Next(%q, %q) = %q, want %q", tc.current, tc.mark, got, tc.want)
+			t.Fatalf("Apply(%q, %q) = %q, want %q", tc.version, tc.level, got, tc.want)
 		}
-	}
-	if _, err := Next("0.1.0", "nope"); err == nil {
-		t.Fatal("unknown mark returned nil error")
-	}
-	if _, err := Next("v0.1.0", ""); err == nil {
-		t.Fatal("unparsable version returned nil error")
 	}
 }
 
-func TestSevereMark(t *testing.T) {
-	if got := SevereMark(nil, nil); got != "" {
-		t.Fatalf("no mark = %q", got)
+func TestApplyRejects(t *testing.T) {
+	for _, version := range []string{"1.2", "01.2.3", "1.2.x", "", "1.2.3.4", "-1.2.3", "v1.2.3"} {
+		if _, err := Apply(version, "patch"); err == nil {
+			t.Fatalf("Apply(%q) accepted a malformed version", version)
+		}
 	}
-	if got := SevereMark([]string{"release:breaking"}, nil); got != "breaking" {
-		t.Fatalf("label breaking = %q", got)
-	}
-	if got := SevereMark(nil, []string{"subject\n\nRelease-As: breaking\n"}); got != "breaking" {
-		t.Fatalf("trailer breaking = %q", got)
-	}
-	if got := SevereMark([]string{"release:incompatible"}, nil); got != "incompatible" {
-		t.Fatalf("label incompatible = %q", got)
-	}
-	if got := SevereMark(nil, []string{"Release-As: incompatible"}); got != "incompatible" {
-		t.Fatalf("trailer incompatible = %q", got)
-	}
-	got := SevereMark(
-		[]string{"release:incompatible", "release:breaking"},
-		[]string{"Release-As: incompatible"},
-	)
-	if got != "breaking" {
-		t.Fatalf("both marks = %q, want breaking", got)
+	for _, level := range []string{"", "incompatible", "breaking", "Patch"} {
+		if _, err := Apply("1.2.3", level); err == nil {
+			t.Fatalf("Apply with level %q was accepted", level)
+		}
 	}
 }

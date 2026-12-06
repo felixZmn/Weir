@@ -4,6 +4,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "auto follows the commit rules; major, minor, or patch forces that bump from the last release"
+        type: choice
+        options: [auto, major, minor, patch]
+        default: auto
 
 permissions: {}
 
@@ -14,6 +21,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Refuse manual releases from other branches
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::manual releases run only on refs/heads/main, not ${GITHUB_REF}"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -24,10 +36,11 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: "v3.16.4"
-      - name: Install envtest
+      - name: Install envtest and crane
         run: |
           set -euo pipefail
           go install sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.2
+          go install github.com/google/go-containerregistry/cmd/crane@v0.20.2
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           echo "KUBEBUILDER_ASSETS=$(setup-envtest use -p path)" >> "$GITHUB_ENV"
       - name: Go tests
@@ -42,25 +55,18 @@ jobs:
             --set auth.issuer=https://idp.example/application/o/weir/ \
             --set auth.audience=weir-reader
       - name: Release and chart tests
-        run: go test ./hack/release/ ./charts/weir/ -count=1
+        # Includes the publish test against a throwaway local registry.
+        run: go test ./hack/release/... ./charts/weir/ -count=1
 
-  publish:
-    needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'felixZmn/Weir'
+  build-check:
+    # Builds what a release would publish, without any registry login or
+    # credential, so a broken build or chart fails before the merge.
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    concurrency:
-      group: publish
-      cancel-in-progress: false
     permissions:
-      contents: write
-      pull-requests: read
-      packages: write
-      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.4"
@@ -70,15 +76,89 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: "v3.16.4"
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install ko
+        run: |
+          set -euo pipefail
+          go install github.com/google/ko@v0.17.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build the operator image
+        run: KO_DOCKER_REPO=ko.local ko build ./cmd --bare --push=false
+      - name: Build the API image with the reader
+        run: |
+          set -euo pipefail
+          make web-build
+          KO_DOCKER_REPO=ko.local GOFLAGS=-tags=weirweb ko build ./cmd/api --bare --push=false
+      - name: Package the chart
+        run: |
+          set -euo pipefail
+          helm package charts/weir --version 0.0.0-check --app-version 0.0.0-check \
+            --destination "$RUNNER_TEMP/chart"
+
+  publish:
+    needs: [verify, build-check]
+    # A pull request never reaches this job. A tag does not start it either:
+    # the tag is created by this job, as its last step.
+    if: >
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'felixZmn/Weir'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+      - name: Decide the release
+        id: plan
+        env:
+          BUMP: ${{ github.event_name == 'workflow_dispatch' && inputs.bump || 'auto' }}
+        run: |
+          set -euo pipefail
+          go run ./hack/release/cmd/plan --sha "$GITHUB_SHA" --bump "$BUMP" > "$RUNNER_TEMP/decision.json"
+          cat "$RUNNER_TEMP/decision.json"
+          action="$(jq -r .action "$RUNNER_TEMP/decision.json")"
+          version="$(jq -r .version "$RUNNER_TEMP/decision.json")"
+          reason="$(jq -r .reason "$RUNNER_TEMP/decision.json")"
+          {
+            echo "### Release decision"
+            echo
+            echo "- action: \`${action}\`"
+            echo "- version: \`${version:-none}\`"
+            echo "- reason: ${reason}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "action=${action}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.action != 'none'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - if: steps.plan.outputs.action != 'none'
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: "v3.16.4"
+      - if: steps.plan.outputs.action != 'none'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install ko and crane
+        if: steps.plan.outputs.action != 'none'
         run: |
           set -euo pipefail
           go install github.com/google/ko@v0.17.1
           go install github.com/google/go-containerregistry/cmd/crane@v0.20.2
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      - name: Publish images and chart
+      - name: Publish images, chart, tag, and release
+        if: steps.plan.outputs.action != 'none'
         env:
-          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+          VERSION: ${{ steps.plan.outputs.version }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash hack/release/publish.sh
+        run: bash hack/release/publish.sh "$VERSION" "$RUNNER_TEMP/decision.json"

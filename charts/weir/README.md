@@ -5,11 +5,16 @@ NetworkPolicies (operator + API), PGO `PostgresCluster`, and a post-install
 migration Job.
 
 Published versions are installed from `oci://ghcr.io/felixzmn/weir/charts/weir`
-at a chart version. Those packages pin `image.digest` and `api.image.digest`,
-so the install does not set image tags. A checkout of this directory still
-renders `repository:tag` while `digest` is empty. The migration image stays
-the chart's `postgres:16-alpine` helper. See the repository README for the
-release marks and the cosign identity.
+at a chart version `X.Y.Z`. Each published chart sets its `appVersion` to `X.Y.Z`,
+and an empty `image.tag` or `api.image.tag` means the `appVersion`, so a
+published chart pulls `ghcr.io/felixzmn/weir/operator:X.Y.Z` and
+`ghcr.io/felixzmn/weir/api:X.Y.Z` without any image value. `image.tag`,
+`api.image.tag`, and the `digest` fields are overrides; a digest wins over a
+tag. The API image no longer follows `image.tag`: set `api.image.tag` for it.
+A checkout of this directory carries the placeholder `appVersion` `0.0.0-dev`,
+so it renders `…:0.0.0-dev` until you set a tag. The migration image stays the
+chart's `postgres:16-alpine` helper. See the repository README for the release
+rules and the cosign identity.
 
 ## API auth (feature 002)
 
@@ -41,7 +46,8 @@ auth:
 - `rewriteBase` — rewrites later HTTPS JWKS fetches aimed at the public issuer host
   onto this HTTP Service base
 
-API image defaults to `image.repository`/`image.tag` unless `api.image.*` is set.
+The API image defaults to `ghcr.io/felixzmn/weir/api` at the chart `appVersion`.
+An empty `api.image.repository` falls back to `image.repository`.
 The API ServiceAccount may create, get, list, watch, and delete Feeds. A
 follow in the library keeps a Feed, and the last follow for an address
 deletes it. Upgrades run a Job that deletes the retired Subscription
@@ -79,7 +85,9 @@ in-cluster database.
 helm upgrade --install weir ./charts/weir \
   --namespace weir-test --create-namespace \
   --set image.repository=... \
-  --set image.tag=...
+  --set image.tag=... \
+  --set api.image.repository=... \
+  --set api.image.tag=...
 ```
 
 Never put database passwords or DSNs into git-tracked values files.

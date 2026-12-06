@@ -6,64 +6,27 @@ import (
 	"strings"
 )
 
-// Next returns the chart version after current for mark.
-// mark is "", "incompatible", or "breaking".
-func Next(current, mark string) (string, error) {
-	major, minor, patch, err := parseVersion(current)
+// Apply returns version with the bump level applied.
+// level is "major", "minor", or "patch".
+func Apply(version, level string) (string, error) {
+	major, minor, patch, err := parseVersion(version)
 	if err != nil {
 		return "", err
 	}
-	switch mark {
-	case "":
+	switch level {
+	case "patch":
 		patch++
-	case "incompatible":
+	case "minor":
 		minor++
 		patch = 0
-	case "breaking":
+	case "major":
 		major++
 		minor = 0
 		patch = 0
 	default:
-		return "", fmt.Errorf("unknown mark %q", mark)
+		return "", fmt.Errorf("unknown bump level %q", level)
 	}
 	return fmt.Sprintf("%d.%d.%d", major, minor, patch), nil
-}
-
-// SevereMark returns "breaking", "incompatible", or "" from pull-request
-// labels and commit messages. Breaking wins.
-func SevereMark(labels, messages []string) string {
-	mark := ""
-	consider := func(next string) {
-		if next == "breaking" || (next == "incompatible" && mark != "breaking") {
-			mark = next
-		}
-	}
-	for _, label := range labels {
-		switch label {
-		case "release:breaking":
-			consider("breaking")
-		case "release:incompatible":
-			consider("incompatible")
-		}
-	}
-	for _, message := range messages {
-		if trailer(message, "Release-As: breaking") {
-			consider("breaking")
-		}
-		if trailer(message, "Release-As: incompatible") {
-			consider("incompatible")
-		}
-	}
-	return mark
-}
-
-func trailer(message, want string) bool {
-	for _, line := range strings.Split(message, "\n") {
-		if strings.TrimSpace(line) == want {
-			return true
-		}
-	}
-	return false
 }
 
 func parseVersion(current string) (int, int, int, error) {
