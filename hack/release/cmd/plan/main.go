@@ -1,3 +1,4 @@
+// Command plan prints the release decision for a commit as JSON.
 package main
 
 import (
@@ -5,88 +6,38 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/felix/weir/hack/release"
 )
 
-type stringsFlag []string
-
-func (s *stringsFlag) String() string { return strings.Join(*s, ",") }
-
-func (s *stringsFlag) Set(value string) error {
-	*s = append(*s, value)
-	return nil
-}
-
-type result struct {
-	Next            string `json:"next"`
-	Mark            string `json:"mark"`
-	BuildOperator   bool   `json:"buildOperator"`
-	BuildAPI        bool   `json:"buildApi"`
-	PublishOperator bool   `json:"publishOperator"`
-	PublishAPI      bool   `json:"publishApi"`
-	PublishChart    bool   `json:"publishChart"`
-	Error           string `json:"error,omitempty"`
-}
-
 func main() {
-	var current string
-	var labels, messages, paths stringsFlag
-	var previousOperator, previousAPI, operatorDigest, apiDigest string
-	var chartChanged, hasRelease bool
-	flag.StringVar(&current, "current", "", "current chart version")
-	flag.Var(&labels, "label", "pull request label, repeatable")
-	flag.Var(&messages, "message", "commit message, repeatable")
-	flag.Var(&paths, "path", "changed path, repeatable")
-	flag.StringVar(&previousOperator, "previous-operator", "", "operator digest on the current release")
-	flag.StringVar(&previousAPI, "previous-api", "", "api digest on the current release")
-	flag.StringVar(&operatorDigest, "operator-digest", "", "operator digest from this build")
-	flag.StringVar(&apiDigest, "api-digest", "", "api digest from this build")
-	flag.BoolVar(&chartChanged, "chart-changed", false, "charts/weir changed since the recorded source commit")
-	flag.BoolVar(&hasRelease, "has-release", false, "a semver GitHub Release already exists")
+	var sha, bump, dir string
+	flag.StringVar(&sha, "sha", "", "commit to release (required)")
+	flag.StringVar(&bump, "bump", "auto", "auto, major, minor, or patch")
+	flag.StringVar(&dir, "dir", ".", "repository directory")
 	flag.Parse()
 
-	mark := release.SevereMark(labels, messages)
-	next, nextErr := release.Next(current, mark)
-	plan, decideErr := release.Decide(release.Input{
-		Paths:            paths,
-		HasRelease:       hasRelease,
-		ChartChanged:     chartChanged,
-		PreviousOperator: previousOperator,
-		PreviousAPI:      previousAPI,
-		OperatorDigest:   operatorDigest,
-		APIDigest:        apiDigest,
-	})
-	out := result{
-		Next:            next,
-		Mark:            mark,
-		BuildOperator:   plan.BuildOperator,
-		BuildAPI:        plan.BuildAPI,
-		PublishOperator: plan.PublishOperator,
-		PublishAPI:      plan.PublishAPI,
-		PublishChart:    plan.PublishChart,
-	}
-	failed := nextErr != nil || decideErr != nil
-	if failed {
-		out.PublishChart = false
-		out.PublishOperator = false
-		out.PublishAPI = false
-		var parts []string
-		if nextErr != nil {
-			parts = append(parts, nextErr.Error())
-		}
-		if decideErr != nil {
-			parts = append(parts, decideErr.Error())
-		}
-		out.Error = strings.Join(parts, "; ")
-	}
-	enc := json.NewEncoder(os.Stdout)
-	if err := enc.Encode(out); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	if err := run(dir, sha, bump); err != nil {
+		fmt.Fprintln(os.Stderr, "plan:", err)
 		os.Exit(1)
 	}
-	if failed {
-		os.Exit(1)
+}
+
+func run(dir, sha, bump string) error {
+	if sha == "" {
+		return fmt.Errorf("--sha is required")
 	}
+	force := ""
+	switch bump {
+	case "auto", "":
+	case "major", "minor", "patch":
+		force = bump
+	default:
+		return fmt.Errorf("--bump must be auto, major, minor, or patch, got %q", bump)
+	}
+	decision, err := release.Plan(dir, sha, force)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(decision)
 }

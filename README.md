@@ -23,7 +23,7 @@ Fetching follows the publisher's advertised rhythm, recent quiet stretches, and 
 
 ## Install
 
-You need a Kubernetes cluster with [PGO](https://access.crunchydata.com/documentation/postgres-operator/latest) installed, a storage class (the chart defaults to `longhorn`), and images the cluster can pull. Published charts already pin the operator and API image digests. Install a version from the registry:
+You need a Kubernetes cluster with [PGO](https://access.crunchydata.com/documentation/postgres-operator/latest) installed, a storage class (the chart defaults to `longhorn`), and images the cluster can pull. A published chart defaults to the operator and API images with the same version as the chart. Install a version from the registry:
 
 ```bash
 helm upgrade --install weir oci://ghcr.io/felixzmn/weir/charts/weir \
@@ -33,7 +33,7 @@ helm upgrade --install weir oci://ghcr.io/felixzmn/weir/charts/weir \
   --set auth.audience=<client-id>
 ```
 
-Do not set `image.tag` or `api.image.tag` for that chart. A checkout of `charts/weir` still renders `repository:tag` when `digest` is empty, which is how a locally built image is selected.
+Do not set `image.tag` or `api.image.tag` for that chart. The images are `ghcr.io/felixzmn/weir/operator` and `ghcr.io/felixzmn/weir/api`, and they are private, so the cluster needs a pull secret (the chart uses `regcred` by default). A checkout of `charts/weir` has the placeholder version `0.0.0-dev`, so set `image.tag` and `api.image.tag` to select a locally built image.
 
 `auth.issuer` must match the token `iss`, and `auth.audience` must match `aud`. When pods cannot reach the public identity-provider address, set `auth.discoveryURL` and `auth.rewriteBase` to the in-cluster Service. Chart details, NetworkPolicy, and database secrets: [charts/weir/README.md](charts/weir/README.md).
 
@@ -52,13 +52,35 @@ make ko-build-api   # API image, including the reader
 
 ## Release
 
-A change on `main` is verified, then published only when an image or the chart actually changed. Documentation, specifications, and workflow-only edits publish nothing.
+Releases are automatic. A push to `main` publishes version `X.Y.Z` when it changes a shipping path. The same `X.Y.Z` names the operator image, the API image, the Helm chart, the git tag `vX.Y.Z`, and the GitHub Release. Nobody runs `git tag`, `helm package`, or a registry login.
 
-The chart version and application version move together. An ordinary change increments the patch number. Label the pull request `release:incompatible`, or add a commit trailer `Release-As: incompatible`, to increment the minor number. Use `release:breaking` or `Release-As: breaking` to increment the major number. The first breaking release from `0.y.z` is `1.0.0`.
+| Artifact | Location |
+|----------|----------|
+| Operator image | `ghcr.io/felixzmn/weir/operator:X.Y.Z` |
+| API and reader image | `ghcr.io/felixzmn/weir/api:X.Y.Z` |
+| Chart | `oci://ghcr.io/felixzmn/weir/charts/weir`, version `X.Y.Z`, default image tags `X.Y.Z` |
 
-GitHub Release `vX.Y.Z` records the source commit and the operator and API digests. Install that chart version from `oci://ghcr.io/felixzmn/weir/charts/weir` and do not set image tags. Before install, verify a digest with cosign against the `delivery.yml` workflow on `main`.
+The images also carry an immutable `sha-<12 hex of the commit>` tag. Everything is private and signed. The tag and the GitHub Release are created last, only after both images and the chart are published and their signatures verify, so the latest `vX.Y.Z` always names a complete release.
 
-Dependabot opens one pull request for the minor and patch updates in each of Go modules, npm, and GitHub Actions. A major update gets its own pull request. Security fixes stay separate. A Dependabot pull request that passes verification is squash-merged. A Go or npm merge then publishes under the same rules as any other change on `main`, as an ordinary patch. An Actions-only merge publishes nothing. This repository does not upgrade a live cluster.
+**What publishes.** Any path outside `specs/`, `.specify/`, `.cursor/`, `.claude/`, `.opencode/`, `.github/`, `hack/`, `test/`, `tests/`, `testdata/`, `*.md`, and `*_test.go` ships. A merge that changes only the paths above publishes nothing. Pull requests build and test but never publish. A commit with `[skip release]` in its message does not count toward a release.
+
+**What version.** The version comes from conventional commits since the last `vX.Y.Z` tag, and the highest bump wins. `feat` is a minor release. `type!:` or a `BREAKING CHANGE:` footer is a major release, so the first breaking change from `0.y.z` is `1.0.0`. Every other change, including free-form messages and Dependabot or Renovate updates, is a patch release. The commit type never skips a release, only the paths and `[skip release]` do. With squash merges the pull request title is the commit header, so write it in this style. The old `release:*` labels and `Release-As:` trailers no longer do anything.
+
+**Nothing is committed back.** `charts/weir/Chart.yaml` holds the placeholder `0.0.0-dev`. The published chart gets its version, `appVersion`, and default image tags stamped at package time, and the git tag is the only version record.
+
+**Retries.** Rerunning a release for the same commit skips what already exists. If an image or chart for that version exists but came from a different commit, the run fails and changes nothing. To recover, start the `delivery` workflow by hand on `main` and force a higher bump (`minor` or `major`).
+
+**Manual release.** Start the `delivery` workflow on `main` and pick `auto`, `major`, `minor`, or `patch`. `auto` follows the rules above. A forced level releases even when no shipping path changed.
+
+Install by chart version alone, and verify before install with cosign against the `delivery.yml` workflow on `main`:
+
+```bash
+cosign verify ghcr.io/felixzmn/weir/operator:X.Y.Z \
+  --certificate-identity https://github.com/felixZmn/Weir/.github/workflows/delivery.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Dependabot opens one pull request for the minor and patch updates in each of Go modules, npm, and GitHub Actions. A major update gets its own pull request. Security fixes stay separate. A Dependabot pull request that passes verification is squash-merged, and the merge starts a release run. A Go or npm merge releases a patch, even when the dependency itself moved a major version. An Actions-only merge publishes nothing. This repository does not upgrade a live cluster.
 
 ## Sync clients
 

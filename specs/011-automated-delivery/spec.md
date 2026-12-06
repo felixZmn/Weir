@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**Superseded in part**: Release versioning, image identity, chart packaging, and release marks are replaced by [012-versioned-release-pipeline](../012-versioned-release-pipeline/spec.md). Its dependency proposal rules, automerge rules, and verification before merge still apply.
+
 **Input**: User description: "as a developer i want to have full cicd capabilities. Dependencies should be updated automatically. images should be build and pushed automatically when required, and the helm chart should also be build and pushed automatically, so that consumer / users of this chart can use automatic tooling to keep their deployments up to date."
 
 ## User Scenarios & Testing *(mandatory)*

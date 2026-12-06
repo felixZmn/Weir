@@ -20,6 +20,9 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      # Only to start one workflow: a merge made with the default token does not
+      # start the push workflow, but a workflow_dispatch is allowed.
+      actions: write
     steps:
       - name: Squash-merge the verified pull request
         env:
@@ -34,8 +37,10 @@ jobs:
           fi
           if ! gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --squash --delete-branch; then
             state="$(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json state --jq .state)"
-            if [[ "$state" == "MERGED" ]]; then
-              exit 0
+            if [[ "$state" != "MERGED" ]]; then
+              exit 1
             fi
-            exit 1
           fi
+          # Start a release run for the merge. "auto" follows the commit rules,
+          # so a merge that changes only CI configuration releases nothing.
+          gh workflow run delivery.yml --repo "$GITHUB_REPOSITORY" --ref main -f bump=auto

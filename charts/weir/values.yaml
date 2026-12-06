@@ -1,7 +1,10 @@
-# Image built with ko; no secrets in this file.
+# Images are built with ko; no secrets in this file.
+# An empty tag means the chart's appVersion, which a published chart sets to
+# its release version. A checkout renders the placeholder appVersion.
+# A digest, when set, wins over a tag.
 image:
-  repository: ghcr.io/felixzmn/weir
-  tag: latest
+  repository: ghcr.io/felixzmn/weir/operator
+  tag: ""
   digest: ""
   pullPolicy: IfNotPresent
   pullSecrets:
@@ -57,7 +60,8 @@ api:
   service:
     port: 80
   image:
-    repository: ""
+    # Empty falls back to image.repository.
+    repository: ghcr.io/felixzmn/weir/api
     tag: ""
     digest: ""
   serviceAccount:
