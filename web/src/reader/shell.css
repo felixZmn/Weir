@@ -55,6 +55,41 @@ textarea {
   flex: 1;
 }
 
+.shell-header .article-search {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 168px));
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #e4dccf;
+  border-radius: 6px;
+  background: #fffefb;
+  color: #2c2a26;
+  outline: none;
+}
+
+.shell-header .article-search::placeholder {
+  color: #7a7268;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-header .article-search:focus-visible {
+  outline: 2px solid #c4654a;
+  outline-offset: 1px;
+}
+
+.shell[data-shell='narrow'] .shell-header .article-search,
+.shell[data-shell='medium'] .shell-header .article-search {
+  width: min(360px, calc(100% - 196px));
+}
+
 .account-button {
   margin-right: -4px;
 }

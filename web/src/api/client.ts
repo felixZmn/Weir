@@ -52,6 +52,7 @@ export type ArticleQuery = {
   starred?: boolean
   subscriptionId?: string
   folderId?: string
+  q?: string
   limit: number
   cursor?: string
 }
@@ -99,6 +100,8 @@ function articleSearch(q: ArticleQuery): string {
   if (q.starred) p.set('starred', 'true')
   if (q.subscriptionId) p.set('subscriptionId', q.subscriptionId)
   if (q.folderId) p.set('folderId', q.folderId)
+  const text = q.q?.trim()
+  if (text) p.set('q', text)
   if (q.cursor) p.set('cursor', q.cursor)
   return p.toString()
 }

@@ -3,6 +3,8 @@ package handlers
 import (
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/felix/weir/internal/api/auth"
 	"github.com/felix/weir/internal/store"
@@ -73,6 +75,13 @@ func (h *Articles) List(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		opts.Limit = n
+	}
+	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
+		if utf8.RuneCountInString(q) > 200 {
+			writeError(w, http.StatusBadRequest, "invalid q")
+			return
+		}
+		opts.Query = q
 	}
 	items, next, err := h.Store.ListArticlesForUser(r.Context(), p.UserID, opts)
 	if err != nil {

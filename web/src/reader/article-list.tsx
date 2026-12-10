@@ -15,6 +15,7 @@ export function ArticleList({
   selection,
   subscriptions,
   sourceName,
+  searchQuery = '',
   onOpen,
   scrollerRef,
   gate,
@@ -24,6 +25,7 @@ export function ArticleList({
   selection: Selection
   subscriptions: Subscription[]
   sourceName: string
+  searchQuery?: string
   onOpen: (id: string) => void
   scrollerRef: RefObject<HTMLDivElement | null>
   gate: MutationGate
@@ -34,11 +36,11 @@ export function ArticleList({
   const mode = activeMode(selection)
   const sentinel = useRef<HTMLDivElement>(null)
   const query = useInfiniteQuery({
-    queryKey: articleQueryKey(selection),
+    queryKey: articleQueryKey(selection, searchQuery),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
       try {
-        return await api.listArticles(articleQueryParams(selection, pageParam))
+        return await api.listArticles(articleQueryParams(selection, pageParam, searchQuery))
       } catch (err) {
         if (err instanceof ApiError && err.status === 404 && (selection.feed || selection.folder)) onMissing?.()
         throw err
@@ -117,9 +119,11 @@ export function ArticleList({
       )}
       {!query.isLoading && !query.isError && items.length === 0 && (
         <p>
-          {selection.feed || selection.folder
-            ? 'Articles appear after the next scheduled update.'
-            : 'Add a feed to start reading.'}
+          {searchQuery.trim()
+            ? 'No articles match your search.'
+            : selection.feed || selection.folder
+              ? 'Articles appear after the next scheduled update.'
+              : 'Add a feed to start reading.'}
         </p>
       )}
       {items.map((article) => (

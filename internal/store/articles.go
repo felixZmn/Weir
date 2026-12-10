@@ -33,6 +33,7 @@ type ListArticlesOpts struct {
 	FeedName       string // when set, only items for this Feed CR name (exact or namespaced suffix)
 	SubscriptionID *uuid.UUID
 	FolderID       *uuid.UUID
+	Query          string // trimmed substring match on title and content_html; empty means no text filter
 	Limit          int
 	Cursor         string // opaque: base64("publishedUnixNano|id")
 }
@@ -126,6 +127,12 @@ WHERE s.user_id = $1
 	if opts.StarredOnly {
 		b.WriteString(` AND COALESCE(a.starred, false) = true`)
 	}
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		pattern := "%" + escapeILIKE(q) + "%"
+		b.WriteString(fmt.Sprintf(` AND (COALESCE(i.title, '') ILIKE $%d ESCAPE '\' OR COALESCE(i.content_html, '') ILIKE $%d ESCAPE '\')`, next, next))
+		args = append(args, pattern)
+		next++
+	}
 	if hasCursor {
 		b.WriteString(fmt.Sprintf(` AND (COALESCE(i.published_at, to_timestamp(0)), i.id) < (COALESCE($%d::timestamptz, to_timestamp(0)), $%d)`, next, next+1))
 		args = append(args, cursorPub, cursorID)
@@ -162,6 +169,11 @@ LIMIT 1
 		return nil, err
 	}
 	return &a, nil
+}
+
+func escapeILIKE(s string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return replacer.Replace(s)
 }
 
 func encodeCursor(pub *time.Time, id int64) string {

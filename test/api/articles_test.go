@@ -379,3 +379,90 @@ func indexOf(items []string, want string) int {
 }
 
 func timePtr(t time.Time) *time.Time { return &t }
+
+func TestArticleTextSearch(t *testing.T) {
+	h := startHarness(t)
+	suffix := strconv.FormatInt(time.Now().UnixNano(), 10)
+	readerA := "search-a-" + suffix
+	readerB := "search-b-" + suffix
+	feedA := "https://example.com/search-a-" + suffix + ".xml"
+	feedB := "https://example.com/search-b-" + suffix + ".xml"
+	feedOther := "https://example.com/search-other-" + suffix + ".xml"
+	nameA := feedIDFor(t, feedA)
+	nameB := feedIDFor(t, feedB)
+	nameOther := feedIDFor(t, feedOther)
+	now := time.Now().UTC().Truncate(time.Second)
+	older := now.Add(-time.Hour)
+	mustItems(t, h, []store.Item{
+		{FeedID: nameA, ItemKey: "t1", Title: "Alpha UniqueTitle", PublishedAt: &now, ContentHTML: "<p>plain</p>"},
+		{FeedID: nameA, ItemKey: "t2", Title: "Beta", PublishedAt: &older, ContentHTML: "<p>BodyUniqueToken here</p>"},
+		{FeedID: nameA, ItemKey: "t3", Title: "Gamma 100%_done", PublishedAt: &older, ContentHTML: "<p>nope</p>"},
+		{FeedID: nameB, ItemKey: "t4", Title: "Alpha UniqueTitle", PublishedAt: &now, ContentHTML: "<p>other feed</p>"},
+		{FeedID: nameOther, ItemKey: "secret", Title: "Alpha UniqueTitle", PublishedAt: &now, ContentHTML: "<p>BodyUniqueToken</p>"},
+	})
+
+	subA := subscribe(t, h, readerA, feedA)
+	subB := subscribe(t, h, readerA, feedB)
+	_ = subscribe(t, h, readerB, feedOther)
+	folderA := createFolder(t, h, readerA, "Search Folder")
+	patchFolder(t, h, readerA, subA, &folderA)
+
+	items, _, status, raw := listArts(t, h, readerA, "?folderId="+folderA+"&q=UniqueTitle")
+	if status != http.StatusOK || titles(items) != "Alpha UniqueTitle" {
+		t.Fatalf("folder title q %d %s %s", status, titles(items), raw)
+	}
+
+	items, _, status, raw = listArts(t, h, readerA, "?subscriptionId="+subA+"&q=BodyUniqueToken")
+	if status != http.StatusOK || titles(items) != "Beta" {
+		t.Fatalf("feed body q %d %s %s", status, titles(items), raw)
+	}
+
+	folderItems, _, status, raw := listArts(t, h, readerA, "?folderId="+folderA+"&q=UniqueTitle")
+	if status != http.StatusOK || len(folderItems) != 1 {
+		t.Fatalf("pre unread %d %s", status, raw)
+	}
+	markResp := h.do(t, http.MethodPatch, "/v1/articles/"+folderItems[0]["id"].(string)+"/state", readerA, `{"read":true}`)
+	_ = readBody(t, markResp)
+	if markResp.StatusCode != http.StatusOK {
+		t.Fatalf("mark folder hit %d", markResp.StatusCode)
+	}
+	items, _, status, raw = listArts(t, h, readerA, "?folderId="+folderA+"&q=UniqueTitle&unread=true")
+	if status != http.StatusOK || len(items) != 0 {
+		t.Fatalf("unread+q %d %s %s", status, titles(items), raw)
+	}
+
+	items, _, status, raw = listArts(t, h, readerA, "?q=UniqueTitle")
+	if status != http.StatusOK || !containsAll(titles(items), "Alpha UniqueTitle") || strings.Contains(titles(items), "secret") {
+		t.Fatalf("library q cross-user leak %d %s", status, titles(items))
+	}
+	items, _, status, raw = listArts(t, h, readerB, "?q=UniqueTitle")
+	if status != http.StatusOK || titles(items) != "Alpha UniqueTitle" {
+		t.Fatalf("B own match %d %s", status, titles(items))
+	}
+
+	items, _, status, raw = listArts(t, h, readerA, "?subscriptionId="+subA+"&q=%25_")
+	if status != http.StatusOK || titles(items) != "Gamma 100%_done" {
+		t.Fatalf("literal wildcards %d %s %s", status, titles(items), raw)
+	}
+
+	longQ := strings.Repeat("x", 201)
+	_, _, status, raw = listArts(t, h, readerA, "?q="+longQ)
+	if status != http.StatusBadRequest || !strings.Contains(raw, "invalid q") {
+		t.Fatalf("long q %d %s", status, raw)
+	}
+
+	items, _, status, raw = listArts(t, h, readerA, "?folderId="+folderA+"&q=nomatch-zzz")
+	if status != http.StatusOK || len(items) != 0 {
+		t.Fatalf("empty match %d %s", status, raw)
+	}
+
+	page, next, status, raw := listArts(t, h, readerA, "?subscriptionId="+subA+"&q=a&limit=1")
+	if status != http.StatusOK || len(page) != 1 || next == "" {
+		t.Fatalf("search cursor p1 %d %s next=%s", status, titles(page), next)
+	}
+	page2, _, status, raw := listArts(t, h, readerA, "?subscriptionId="+subA+"&q=a&limit=1&cursor="+next)
+	if status != http.StatusOK || len(page2) != 1 || page2[0]["title"] == page[0]["title"] {
+		t.Fatalf("search cursor p2 %d %s %s", status, titles(page2), raw)
+	}
+	_ = subB
+}
