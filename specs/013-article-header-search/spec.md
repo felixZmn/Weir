@@ -22,7 +22,7 @@
 
 ### User Story 1 - Find Articles in the Current Scope (Priority: P1)
 
-A signed-in reader sees a search field centered in the page header. They type a query and the article list updates to show only articles that match within the currently selected navigation scope (a folder, a feed, or a library-wide view such as All / Unread / Starred). Matches are drawn from article titles and saved article body (`content_html`) across every article in that scope, not only those already scrolled into the list. Clearing the query (deleting all characters) restores the unfiltered list for that same scope.
+A signed-in reader sees a search field centered in the page header. They type a query and the article list updates to show only articles that match within the currently selected navigation scope (a folder, a feed, or a library-wide view such as All / Unread / Starred). Matches are drawn from article titles across every article in that scope, not only those already scrolled into the list. Body HTML is not searched (it false-matches on markup and URLs such as `.php`). Clearing the query (deleting all characters) restores the unfiltered list for that same scope.
 
 **Why this priority**: Without scoped search that actually filters the article list, the header control has no value.
 
@@ -31,7 +31,7 @@ A signed-in reader sees a search field centered in the page header. They type a 
 **Acceptance Scenarios**:
 
 1. **Given** a signed-in user on the reader, **When** they view the page header, **Then** a single search field is visibly centered in the header.
-2. **Given** a folder is selected and its articles are listed, **When** the user types a search query, **Then** the article list updates while they type (after a short settle, without requiring Enter) and shows only articles that belong to feeds in that folder and match the query in title or saved body (`content_html`).
+2. **Given** a folder is selected and its articles are listed, **When** the user types a search query, **Then** the article list updates while they type (after a short settle, without requiring Enter) and shows only articles that belong to feeds in that folder and match the query in the title.
 3. **Given** a feed is selected, **When** the user searches, **Then** results are limited to articles from that feed.
 4. **Given** All, Unread, or Starred is selected, **When** the user searches, **Then** results are limited to articles in that library view that match the query.
 5. **Given** an active search query, **When** the user deletes all characters in the field, **Then** the article list returns to the unfiltered list for the current selection.
@@ -91,7 +91,7 @@ While reading, the user presses the `/` key and focus moves into the header sear
 
 - **FR-001**: The reader MUST show a single search field centered in the page header on signed-in reading views that display the article list.
 - **FR-002**: The search field MUST filter the article list to articles that match the user's query within the currently selected navigation scope (folder, feed, or library-wide view).
-- **FR-003**: A match MUST consider the article title and the article's saved body (`content_html`).
+- **FR-003**: A match MUST consider the article title only (case-insensitive substring). The saved body (`content_html`) MUST NOT be searched.
 - **FR-004**: Search results MUST never include articles outside the signed-in user's library or outside the selected scope (no cross-user results).
 - **FR-005**: When a non-empty query is active, the reader MUST search all articles that belong to the current scope, not only articles already loaded into the visible list through scrolling.
 - **FR-006**: When an active query excludes the currently open article from the filtered list, the reading pane MUST keep showing that article until the user selects another article or clears the search; the reader MUST NOT auto-clear the pane or auto-select another match solely because of the filter.
@@ -109,7 +109,7 @@ While reading, the user presses the `/` key and focus moves into the header sear
 
 - **Search Scope**: The currently selected navigation context that bounds search—either a folder (all feeds in that folder), a single feed, or a library-wide view (All, Unread, or Starred).
 - **Search Query**: The text the user entered in the header search field; empty or whitespace-only means no filter.
-- **Article Match**: An article belonging to the current scope whose title or saved body (`content_html`) contains the query (case-insensitive substring).
+- **Article Match**: An article belonging to the current scope whose title contains the query (case-insensitive substring).
 
 ## Success Criteria *(mandatory)*
 
@@ -124,7 +124,7 @@ While reading, the user presses the `/` key and focus moves into the header sear
 ## Assumptions
 
 - "Selected folder" is interpreted as the current navigation selection: a folder, a feed, or a library-wide view (All / Unread / Starred). Folder selection searches all feeds in that folder; feed selection searches that feed; library views search within that view.
-- Matching is case-insensitive substring match on title and saved body (`content_html`); advanced operators (AND/OR, quotes, regex) are out of scope for this feature.
+- Matching is case-insensitive substring match on title only; body HTML is out of scope because markup and URLs (for example WordPress `.php` links) produce unrelated hits. Advanced operators (AND/OR, quotes, regex) are out of scope for this feature.
 - Filtering is live while typing after a short settle; Enter is not required to apply or refresh results.
 - Search filters the article list in place rather than opening a separate results page or overlay.
 - Search covers every article in the selected scope (folder, feed, or library view), including older articles the user has not yet scrolled into view; it does not require progressive list loading to discover matches.

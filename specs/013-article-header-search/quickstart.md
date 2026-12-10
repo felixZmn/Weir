@@ -27,7 +27,7 @@ Confirm at least:
 | Case | Expect |
 |------|--------|
 | `q` matches title inside `folderId` | Only that folder’s matching items |
-| `q` matches `content_html` inside `subscriptionId` | Only that feed’s matches |
+| `q` matches title inside `subscriptionId`; `.php` only in body HTML does not match | Only that feed’s title matches |
 | `q` + `unread=true` | Matches are unread and in scope |
 | Other user’s article text | Never returned |
 | `q` with `%` / `_` literals | Treated as literals, not wildcards |

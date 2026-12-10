@@ -18,9 +18,9 @@ paths:
       description: |
         Existing filters still apply: unread, starred, subscriptionId,
         folderId, limit, and cursor.
-        Optional q adds a case-insensitive substring match on title and
-        content_html, ANDed with those filters, so results stay inside the
-        caller's selected scope.
+        Optional q adds a case-insensitive substring match on title only
+        (not content_html), ANDed with those filters, so results stay inside
+        the caller's selected scope.
         Whitespace-only q is treated as omitted.
         q longer than 200 characters is 400.
         Literal % and _ in q do not act as SQL wildcards.
@@ -54,7 +54,7 @@ paths:
           in: query
           description: |
             Optional search string. Trimmed. Case-insensitive substring match
-            against title and content_html within the other active filters.
+            against title only within the other active filters.
             Empty after trim means no text filter. Max length 200.
           schema:
             type: string

@@ -9,8 +9,8 @@
 Add a centered search field to the reader page header that live-filters
 articles inside the current folder, feed, or All/Unread/Starred view.
 Search runs on the server through an optional `q` on the existing
-`GET /v1/articles` list (case-insensitive substring on title and
-`content_html`), so matches are not limited to already scrolled pages.
+`GET /v1/articles` list (case-insensitive substring on title only), so
+matches are not limited to already scrolled pages.
 Placeholder text names the current scope; `/` focuses the field without
 inserting a character; Escape blurs without clearing. The open article
 stays put if the filter excludes it. No search engine, no new table, no
@@ -46,7 +46,7 @@ size stays 30 on the client. Debounce ~250ms before issuing `q`.
 **Constraints**: Constitution v1.0.0. Clarifications: full scope search;
 keep open article; live filter; `/` focus-only; Escape blur-only. Caller
 isolation via existing subscription join. Cap `q` at 200 characters.
-Escape `%`/`_` for `ILIKE`. Match `title` and `content_html` only. Clear
+Escape `%`/`_` for `ILIKE`. Match `title` only (not `content_html`). Clear
 query by deleting all field characters (no × control). Do not put `q` in
 the URL. Do not clear `?article=` when the query changes.
 

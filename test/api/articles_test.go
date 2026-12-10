@@ -395,8 +395,9 @@ func TestArticleTextSearch(t *testing.T) {
 	older := now.Add(-time.Hour)
 	mustItems(t, h, []store.Item{
 		{FeedID: nameA, ItemKey: "t1", Title: "Alpha UniqueTitle", PublishedAt: &now, ContentHTML: "<p>plain</p>"},
-		{FeedID: nameA, ItemKey: "t2", Title: "Beta", PublishedAt: &older, ContentHTML: "<p>BodyUniqueToken here</p>"},
+		{FeedID: nameA, ItemKey: "t2", Title: "Beta PHP Guide", PublishedAt: &older, ContentHTML: `<p><a href="https://example.com/wp-login.php">noise</a></p>`},
 		{FeedID: nameA, ItemKey: "t3", Title: "Gamma 100%_done", PublishedAt: &older, ContentHTML: "<p>nope</p>"},
+		{FeedID: nameA, ItemKey: "t5", Title: "Cooking tips", PublishedAt: &older, ContentHTML: `<p>See https://blog.example/post.php?id=1</p>`},
 		{FeedID: nameB, ItemKey: "t4", Title: "Alpha UniqueTitle", PublishedAt: &now, ContentHTML: "<p>other feed</p>"},
 		{FeedID: nameOther, ItemKey: "secret", Title: "Alpha UniqueTitle", PublishedAt: &now, ContentHTML: "<p>BodyUniqueToken</p>"},
 	})
@@ -412,9 +413,9 @@ func TestArticleTextSearch(t *testing.T) {
 		t.Fatalf("folder title q %d %s %s", status, titles(items), raw)
 	}
 
-	items, _, status, raw = listArts(t, h, readerA, "?subscriptionId="+subA+"&q=BodyUniqueToken")
-	if status != http.StatusOK || titles(items) != "Beta" {
-		t.Fatalf("feed body q %d %s %s", status, titles(items), raw)
+	items, _, status, raw = listArts(t, h, readerA, "?subscriptionId="+subA+"&q=php")
+	if status != http.StatusOK || titles(items) != "Beta PHP Guide" {
+		t.Fatalf("title-only php q should ignore .php URLs in body: %d %s %s", status, titles(items), raw)
 	}
 
 	folderItems, _, status, raw := listArts(t, h, readerA, "?folderId="+folderA+"&q=UniqueTitle")

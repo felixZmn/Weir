@@ -16,7 +16,7 @@ Stored in `items` (shared feed content) with per-user flags in
 |-------|--------|----------------|
 | `id` | `items.id` | Stable article identity; open article stays keyed by this id |
 | `title` | `items.title` | Matched by `q` (case-insensitive substring) |
-| `content_html` | `items.content_html` | Matched by `q` as the saved body |
+| `content_html` | `items.content_html` | Not matched by `q` (title-only search) |
 | `feed_id` / subscription | join to caller’s `subscriptions` | Scope and ownership |
 | `folder_id` | `subscriptions.folder_id` | Folder scope |
 | `read` / `starred` | `article_states` | Unread / Starred library views |
@@ -55,8 +55,7 @@ An article that:
 
 1. Belongs to the caller (subscription join),
 2. Passes the current scope filters, and
-3. Has `title` or `content_html` containing the effective `q`
-   (case-insensitive substring).
+3. Has `title` containing the effective `q` (case-insensitive substring).
 
 Match rows use the same JSON shape as today’s list items. Ordering stays
 `published_at DESC NULLS LAST, id DESC`. Cursor pagination applies inside

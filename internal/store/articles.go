@@ -33,7 +33,7 @@ type ListArticlesOpts struct {
 	FeedName       string // when set, only items for this Feed CR name (exact or namespaced suffix)
 	SubscriptionID *uuid.UUID
 	FolderID       *uuid.UUID
-	Query          string // trimmed substring match on title and content_html; empty means no text filter
+	Query          string // trimmed substring match on title only; empty means no text filter
 	Limit          int
 	Cursor         string // opaque: base64("publishedUnixNano|id")
 }
@@ -128,8 +128,10 @@ WHERE s.user_id = $1
 		b.WriteString(` AND COALESCE(a.starred, false) = true`)
 	}
 	if q := strings.TrimSpace(opts.Query); q != "" {
+		// Title only: matching content_html false-positives on markup and
+		// URLs (e.g. ".php" in WordPress links) for short queries.
 		pattern := "%" + escapeILIKE(q) + "%"
-		b.WriteString(fmt.Sprintf(` AND (COALESCE(i.title, '') ILIKE $%d ESCAPE '\' OR COALESCE(i.content_html, '') ILIKE $%d ESCAPE '\')`, next, next))
+		b.WriteString(fmt.Sprintf(` AND COALESCE(i.title, '') ILIKE $%d ESCAPE '\'`, next))
 		args = append(args, pattern)
 		next++
 	}

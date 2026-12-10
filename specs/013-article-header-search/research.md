@@ -30,29 +30,29 @@ existing list keeps one pagination contract and one React Query path.
 
 ## 2. Match semantics in Postgres
 
-**Decision**: Case-insensitive substring match on `items.title` and
-`items.content_html` using `ILIKE` with `%` / `_` in the user string
-escaped. Trim surrounding whitespace; empty or whitespace-only `q` means
-no text filter. Reject `q` longer than 200 characters with 400.
+**Decision**: Case-insensitive substring match on `items.title` only using
+`ILIKE` with `%` / `_` in the user string escaped. Do **not** match
+`content_html`. Trim surrounding whitespace; empty or whitespace-only `q`
+means no text filter. Reject `q` longer than 200 characters with 400.
 
-**Rationale**: Spec assumptions require substring matching on title and
-saved body. `content_html` is the only stored body column. `ILIKE` matches
-that contract without a migration or a new extension. Escaping wildcards
-prevents accidental (or hostile) pattern injection. A length cap bounds
-cost.
+**Rationale**: Matching saved HTML bodies false-positives on markup and
+URLs—for example searching `php` hits WordPress `*.php` links in unrelated
+articles. Title-only substring search matches reader intent for topic
+lookup without a plain-text column or HTML stripping. Escaping wildcards
+prevents pattern injection. A length cap bounds cost.
 
 **Alternatives considered**:
 
+- Title + `content_html` substring — shipped first; rejected after
+  production noise (e.g. `php` → every post with a `.php` URL).
+- Strip HTML / store plain text before body match — correct for body
+  search, but needs a migration or expensive per-row work; defer until
+  title-only is insufficient.
 - Postgres full-text search (`tsvector` / `plainto_tsquery`) — better for
   large corpora and ranking, but changes semantics from substring to
-  token match and needs a migration. Keep as the upgrade path if `ILIKE`
-  fails measurable latency targets.
-- `pg_trgm` GIN indexes — useful acceleration for `ILIKE`, but not
-  required to ship; add only if list latency with `q` exceeds the
-  two-second user-facing target on realistic libraries.
-- Strip HTML before matching — nicer body matches, but needs a stored
-  plain-text column or expensive per-row stripping. Defer; HTML tag
-  false-positives are acceptable for v1.
+  token match and needs a migration.
+- `pg_trgm` GIN indexes — useful acceleration for `ILIKE` on title at
+  scale; add only if latency fails the two-second user-facing target.
 
 ## 3. Query string ownership in the UI
 
