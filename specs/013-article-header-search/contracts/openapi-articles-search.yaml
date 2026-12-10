@@ -1,0 +1,146 @@
+openapi: 3.0.3
+info:
+  title: Weir article header search additions
+  version: 0.1.0
+  description: |
+    Delta on GET /v1/articles for scoped text search from the reader header.
+    Every other operation stays as specified in
+    specs/002-multi-user-api/contracts/openapi.yaml and
+    specs/004-responsive-rss-reader/contracts/openapi-reader.yaml.
+    No new paths or stored fields. Article JSON is unchanged.
+servers:
+  - url: /
+paths:
+  /v1/articles:
+    get:
+      operationId: listArticles
+      summary: List the caller's articles with optional text search in the current filters
+      description: |
+        Existing filters still apply: unread, starred, subscriptionId,
+        folderId, limit, and cursor.
+        Optional q adds a case-insensitive substring match on title and
+        content_html, ANDed with those filters, so results stay inside the
+        caller's selected scope.
+        Whitespace-only q is treated as omitted.
+        q longer than 200 characters is 400.
+        Literal % and _ in q do not act as SQL wildcards.
+        The cursor pages through the matched, newest-first set. Page two of
+        a search does not escape the active filters.
+        Empty matches are 200 with an empty items array.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: unread
+          in: query
+          schema:
+            type: boolean
+        - name: starred
+          in: query
+          schema:
+            type: boolean
+        - name: subscriptionId
+          in: query
+          description: Caller's feed. Mutually exclusive with folderId.
+          schema:
+            type: string
+            format: uuid
+        - name: folderId
+          in: query
+          description: Caller's folder. Articles from feeds in that folder only.
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          description: |
+            Optional search string. Trimmed. Case-insensitive substring match
+            against title and content_html within the other active filters.
+            Empty after trim means no text filter. Max length 200.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Page of matching articles (or unfiltered page when q is absent).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArticleList"
+        "400":
+          description: |
+            Malformed id, both subscriptionId and folderId set, invalid
+            limit/cursor, or q longer than 200 characters after trim.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing or rejected bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ArticleList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Article"
+        nextCursor:
+          type: string
+          nullable: true
+    Article:
+      type: object
+      required: [id, feedId, read, starred]
+      properties:
+        id:
+          type: integer
+          format: int64
+        feedId:
+          type: string
+        read:
+          type: boolean
+        starred:
+          type: boolean
+        title:
+          type: string
+          nullable: true
+        link:
+          type: string
+          nullable: true
+        contentHtml:
+          type: string
+          nullable: true
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        iconHash:
+          type: string
+          nullable: true
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

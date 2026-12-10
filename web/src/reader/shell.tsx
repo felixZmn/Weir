@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Drawer } from '@mantine/core'
 import { BooksIcon } from '@phosphor-icons/react'
 import { useDisclosure } from '@mantine/hooks'
@@ -14,6 +14,7 @@ import { activeMode, emptySelection, parseSelection, selectionSearch, type Selec
 import { AccountMenu } from './account-menu'
 import { ArticleList } from './article-list'
 import { ArticlePane } from './article-pane'
+import { ArticleSearch } from './article-search'
 import { MutationGate, mutateArticle, removeArticle } from './article-mutations'
 import { LibraryNav, SmartViews } from './nav'
 import { noteStaleIcons } from './icon-refresh'
@@ -23,6 +24,7 @@ export function Shell() {
   const selection = parseSelection(`?${params.toString()}`)
   const breakpoint = useBreakpoint()
   const [navOpen, nav] = useDisclosure(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const client = useQueryClient()
   const gate = useMemo(() => new MutationGate(), [])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -168,6 +170,7 @@ export function Shell() {
         )}
         <strong>Weir</strong>
         <span className="spacer" />
+        <ArticleSearch scopeLabel={sourceName} onQueryChange={setSearchQuery} />
         <AccountMenu />
       </header>
       <div className="columns" data-layout={breakpoint}>
@@ -195,6 +198,7 @@ export function Shell() {
               selection={selection}
               subscriptions={subs}
               sourceName={sourceName}
+              searchQuery={searchQuery}
               onOpen={onOpen}
               scrollerRef={scrollerRef}
               gate={gate}
