@@ -47,7 +47,7 @@ func TestPlaceholderRender(t *testing.T) {
 	if strings.Contains(plain, ":latest") {
 		t.Fatal("a floating latest tag is rendered")
 	}
-	if !strings.Contains(plain, "postgres:16-alpine") {
+	if !strings.Contains(plain, "postgres:18-alpine") {
 		t.Fatal("migration image was rewritten")
 	}
 }
@@ -69,7 +69,7 @@ func TestPackagedChartDefaultsToAppVersion(t *testing.T) {
 	if strings.Contains(rendered, "0.0.0-dev") {
 		t.Fatal("the placeholder leaked into a packaged chart")
 	}
-	if !strings.Contains(rendered, "postgres:16-alpine") {
+	if !strings.Contains(rendered, "postgres:18-alpine") {
 		t.Fatal("migration image changed in a packaged chart")
 	}
 }
@@ -111,7 +111,7 @@ func TestDigestOverrides(t *testing.T) {
 	if strings.Contains(api, "sha256:abc") {
 		t.Fatalf("api inherited the operator digest:\n%s", api)
 	}
-	if !strings.Contains(pinned, "postgres:16-alpine") {
+	if !strings.Contains(pinned, "postgres:18-alpine") {
 		t.Fatal("migration image changed when digests were set")
 	}
 

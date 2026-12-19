@@ -12,9 +12,11 @@ published chart pulls `ghcr.io/felixzmn/weir/operator:X.Y.Z` and
 `api.image.tag`, and the `digest` fields are overrides; a digest wins over a
 tag. The API image no longer follows `image.tag`: set `api.image.tag` for it.
 A checkout of this directory carries the placeholder `appVersion` `0.0.0-dev`,
-so it renders `…:0.0.0-dev` until you set a tag. The migration image stays the
-chart's `postgres:16-alpine` helper. See the repository README for the release
-rules and the cosign identity.
+so it renders `…:0.0.0-dev` until you set a tag. The default migrate helper is
+`postgres:18-alpine`. All chart workloads, including `weir-migrate`, now meet
+restricted Pod Security, so a namespace may set
+`pod-security.kubernetes.io/enforce: restricted`. See the repository README for
+the release rules and the cosign identity.
 
 ## API auth (feature 002)
 
