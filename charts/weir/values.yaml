@@ -43,7 +43,7 @@ migration:
   # post-install: PGO Secret does not exist until the cluster is provisioned
   image:
     repository: postgres
-    tag: "16-alpine"
+    tag: "18-alpine"
 
 serviceAccount:
   create: true
