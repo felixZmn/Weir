@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject, type UIEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 import { Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { notifications } from '@mantine/notifications'
@@ -70,10 +70,6 @@ export function ArticleList({
     return () => observer.disconnect()
   }, [query.hasNextPage, query.isFetchingNextPage, query.isFetchNextPageError, query.fetchNextPage, scrollerRef, items.length])
 
-  function remember(event: UIEvent<HTMLDivElement>) {
-    if (scrollerRef.current) scrollerRef.current.scrollTop = event.currentTarget.scrollTop
-  }
-
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
@@ -102,7 +98,7 @@ export function ArticleList({
   }
 
   return (
-    <div className="list-block" ref={scrollerRef} onScroll={remember} tabIndex={0} onKeyDown={onKeyDown}>
+    <div className="list-block" ref={scrollerRef} tabIndex={0} onKeyDown={onKeyDown}>
       <header className="list-header">
         <h1 className="name-line" title={sourceName}>
           {sourceName}
