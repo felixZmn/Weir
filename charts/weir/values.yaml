@@ -80,8 +80,6 @@ auth:
   audience: ""
   # Optional documentation alias (may equal audience)
   clientId: ""
-  # Optional NetworkPolicy: issuer host label for docs / overlays
-  issuerHost: ""
   # Required for issuer HTTPS egress when NetworkPolicy is enabled (never use open-world 0.0.0.0/0)
   issuerCIDR: ""
   # Additional issuer CIDRs (e.g. in-cluster Service IP, IPv6)
