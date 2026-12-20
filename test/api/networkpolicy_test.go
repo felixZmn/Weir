@@ -30,6 +30,9 @@ func TestAPINetworkPolicyNoOpenEgress(t *testing.T) {
 	if !strings.Contains(s, "issuerCIDR") {
 		t.Fatal("expected issuerCIDR-gated OIDC egress")
 	}
+	if !strings.Contains(s, "issuerEgress") {
+		t.Fatal("expected issuerEgress gateway OIDC egress")
+	}
 	if !strings.Contains(s, "app.kubernetes.io/component: api") {
 		t.Fatal("expected api component selector")
 	}

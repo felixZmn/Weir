@@ -45,4 +45,22 @@ spec:
         - protocol: TCP
           port: 9000
     {{- end }}
+    {{- /* Public issuer path through a gateway. After DNAT the destination
+         port is often the gateway listener (for example 10443), not 443. */}}
+    {{- range .Values.auth.issuerEgress }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "auth.issuerEgress[].namespace is required" .namespace | quote }}
+          {{- with .podSelector }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+      ports:
+        {{- range .ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+    {{- end }}
 {{- end }}
