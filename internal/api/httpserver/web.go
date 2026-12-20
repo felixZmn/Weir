@@ -49,7 +49,7 @@ func (h *webHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := h.assets.Open(rel)
 	if err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		st, statErr := f.Stat()
 		if statErr == nil && !st.IsDir() {
 			if strings.HasPrefix(r.URL.Path, "/assets/") {

@@ -112,7 +112,7 @@ func TestArticleSourceFilters(t *testing.T) {
 		t.Fatalf("subscription order=%s", titles(items))
 	}
 
-	items, _, status, raw = listArts(t, h, readerA, "?folderId="+folderA)
+	items, _, status, _ = listArts(t, h, readerA, "?folderId="+folderA)
 	if status != http.StatusOK || titles(items) != "A-new,A-old" {
 		t.Fatalf("folder filter %d %s", status, titles(items))
 	}
@@ -142,7 +142,7 @@ func TestArticleSourceFilters(t *testing.T) {
 	}
 
 	markReadTitle(t, h, readerA, "A-new")
-	items, _, status, raw = listArts(t, h, readerA, "?subscriptionId="+subA+"&unread=true")
+	items, _, status, _ = listArts(t, h, readerA, "?subscriptionId="+subA+"&unread=true")
 	if status != http.StatusOK || titles(items) != "A-old" {
 		t.Fatalf("unread scoped=%d %s", status, titles(items))
 	}
@@ -156,7 +156,7 @@ func TestArticleSourceFilters(t *testing.T) {
 		t.Fatalf("cursor page2=%s %s", titles(page), raw)
 	}
 
-	items, _, status, raw = listArts(t, h, readerA, "")
+	items, _, status, _ = listArts(t, h, readerA, "")
 	if status != http.StatusOK || !containsAll(titles(items), "A-new", "A-old", "B-mid") {
 		t.Fatalf("library=%s", titles(items))
 	}
@@ -431,11 +431,11 @@ func TestArticleTextSearch(t *testing.T) {
 		t.Fatalf("unread+q %d %s %s", status, titles(items), raw)
 	}
 
-	items, _, status, raw = listArts(t, h, readerA, "?q=UniqueTitle")
+	items, _, status, _ = listArts(t, h, readerA, "?q=UniqueTitle")
 	if status != http.StatusOK || !containsAll(titles(items), "Alpha UniqueTitle") || strings.Contains(titles(items), "secret") {
 		t.Fatalf("library q cross-user leak %d %s", status, titles(items))
 	}
-	items, _, status, raw = listArts(t, h, readerB, "?q=UniqueTitle")
+	items, _, status, _ = listArts(t, h, readerB, "?q=UniqueTitle")
 	if status != http.StatusOK || titles(items) != "Alpha UniqueTitle" {
 		t.Fatalf("B own match %d %s", status, titles(items))
 	}
@@ -456,7 +456,7 @@ func TestArticleTextSearch(t *testing.T) {
 		t.Fatalf("empty match %d %s", status, raw)
 	}
 
-	page, next, status, raw := listArts(t, h, readerA, "?subscriptionId="+subA+"&q=a&limit=1")
+	page, next, status, _ := listArts(t, h, readerA, "?subscriptionId="+subA+"&q=a&limit=1")
 	if status != http.StatusOK || len(page) != 1 || next == "" {
 		t.Fatalf("search cursor p1 %d %s next=%s", status, titles(page), next)
 	}

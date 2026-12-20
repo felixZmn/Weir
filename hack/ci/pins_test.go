@@ -88,7 +88,7 @@ func TestWorkflowGoVersionMatchesGoMod(t *testing.T) {
 func TestDeliveryUsesPinnedCITools(t *testing.T) {
 	root := repoRoot(t)
 	pins := parseEnv(t, root, "hack/ci-versions.env")
-	for _, key := range []string{"SETUP_ENVTEST_VERSION", "CRANE_VERSION", "KO_VERSION", "HELM_VERSION", "GOVULNCHECK_VERSION"} {
+	for _, key := range []string{"SETUP_ENVTEST_VERSION", "CRANE_VERSION", "KO_VERSION", "HELM_VERSION", "GOVULNCHECK_VERSION", "GOLANGCI_LINT_VERSION"} {
 		if pins[key] == "" {
 			t.Errorf("hack/ci-versions.env missing %s", key)
 		}
@@ -99,6 +99,9 @@ func TestDeliveryUsesPinnedCITools(t *testing.T) {
 	}
 	if !strings.Contains(delivery, "govulncheck") {
 		t.Fatal("delivery.yml must run govulncheck")
+	}
+	if !strings.Contains(delivery, "make lint") {
+		t.Fatal("delivery.yml must run make lint")
 	}
 	for _, hardcoded := range []string{
 		"setup-envtest@v",

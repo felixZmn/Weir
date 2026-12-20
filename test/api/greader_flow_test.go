@@ -107,8 +107,8 @@ func TestGreaderSubscribeListUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
 	if resp.StatusCode != 200 {
 		t.Fatalf("unread %d", resp.StatusCode)
 	}

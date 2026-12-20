@@ -121,9 +121,7 @@ func TestCollectHTTPOrder(t *testing.T) {
 	}
 
 	embedded := []byte(`<feed xmlns="http://www.w3.org/2005/Atom"><icon>data:image/png;base64,` + base64.StdEncoding.EncodeToString(pngRaw) + `</icon></feed>`)
-	var calls int
 	row, result = Collect(context.Background(), mapGet{}, "https://feeds.example/atom", embedded, nil, false)
-	calls++
 	if result != ResultStored || !bytes.Equal(row.Content, pngRaw) || row.SourceURL != "" {
 		t.Fatalf("embedded %s %q", result, row.SourceURL)
 	}

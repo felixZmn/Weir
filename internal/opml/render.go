@@ -50,7 +50,7 @@ func hostAndFirstSegment(raw string) (host, path string, ok bool) {
 	}
 	port := u.Port()
 	scheme := strings.ToLower(u.Scheme)
-	if port != "" && !((scheme == "http" && port == "80") || (scheme == "https" && port == "443")) {
+	if port != "" && (scheme != "http" || port != "80") && (scheme != "https" || port != "443") {
 		host = host + ":" + port
 	}
 	for _, part := range strings.Split(u.EscapedPath(), "/") {

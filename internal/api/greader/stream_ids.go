@@ -59,7 +59,5 @@ func applyStreamFilters(opts *store.ListArticlesOpts, stream, xt string) {
 	switch {
 	case stream == "user/-/state/com.google/starred" || strings.HasSuffix(stream, "/state/com.google/starred"):
 		opts.StarredOnly = true
-	case stream == "user/-/state/com.google/reading-list" || strings.HasSuffix(stream, "/state/com.google/reading-list"):
-		// default: all subscribed items
 	}
 }

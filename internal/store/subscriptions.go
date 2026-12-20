@@ -220,7 +220,7 @@ func (s *Store) UpdateSubscription(ctx context.Context, userID, id uuid.UUID, pa
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	row := tx.QueryRow(ctx, `
 SELECT `+subscriptionCols+`
@@ -307,7 +307,7 @@ func (s *Store) ImportLibrary(ctx context.Context, userID uuid.UUID, folderNames
 	if err != nil {
 		return 0, 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	names := make([]string, 0, len(folderNames)+len(feeds))
 	seenName := map[string]bool{}

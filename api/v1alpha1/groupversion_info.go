@@ -1,8 +1,9 @@
 package v1alpha1
 
 import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"sigs.k8s.io/controller-runtime/pkg/scheme"
 )
 
 const (
@@ -11,7 +12,13 @@ const (
 )
 
 var (
-	GroupVersion = schema.GroupVersion{Group: Group, Version: Version}
-	SchemeBuilder = &scheme.Builder{GroupVersion: GroupVersion}
+	GroupVersion  = schema.GroupVersion{Group: Group, Version: Version}
+	SchemeBuilder = runtime.NewSchemeBuilder(addKnownTypes)
 	AddToScheme   = SchemeBuilder.AddToScheme
 )
+
+func addKnownTypes(scheme *runtime.Scheme) error {
+	scheme.AddKnownTypes(GroupVersion, &Feed{}, &FeedList{})
+	metav1.AddToGroupVersion(scheme, GroupVersion)
+	return nil
+}

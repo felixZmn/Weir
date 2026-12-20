@@ -95,8 +95,8 @@ func TestGreaderClientLoginAndRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
 	if resp.StatusCode == 200 {
 		t.Fatal("wrong email should fail")
 	}
@@ -108,8 +108,8 @@ func TestGreaderClientLoginAndRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("revoke %d", resp.StatusCode)
 	}
@@ -121,8 +121,8 @@ func TestGreaderClientLoginAndRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
 	if resp.StatusCode == 200 {
 		t.Fatal("revoked session should fail")
 	}

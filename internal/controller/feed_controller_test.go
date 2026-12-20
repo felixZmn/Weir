@@ -116,7 +116,7 @@ var _ = Describe("FeedReconciler", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
-		delta := feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time)
+		delta := feed.Status.NextCheckTime.Sub(feed.Status.LastFetchTime.Time)
 		Expect(delta).To(BeNumerically(">=", 15*time.Minute-time.Second))
 		Expect(delta).To(BeNumerically("<=", 15*time.Minute+15*time.Minute/10+time.Second))
 		Expect(feed.Status.ScheduleReason).To(Equal("On the default schedule"))
