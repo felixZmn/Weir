@@ -7,7 +7,7 @@ func TestItemKeyPrefersGUID(t *testing.T) {
 <rss version="2.0"><channel><title>t</title>
 <item><guid>g-1</guid><link>https://x/a</link><title>A</title></item>
 </channel></rss>`)
-	items, err := ParseBody(body)
+	items, _, err := ParseDocument(body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestItemKeyFallsBackToLink(t *testing.T) {
 <rss version="2.0"><channel><title>t</title>
 <item><link>https://x/b</link><title>B</title></item>
 </channel></rss>`)
-	items, err := ParseBody(body)
+	items, _, err := ParseDocument(body)
 	if err != nil {
 		t.Fatal(err)
 	}
