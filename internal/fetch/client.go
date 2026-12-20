@@ -39,15 +39,13 @@ func (e *StatusError) Error() string {
 type Client struct {
 	HTTP       *http.Client
 	Cfg        Config
-	HostLimit  *HostLimiter
 	AllowCIDRs []string
 	AllowHosts []string
 }
 
 func NewClient(cfg Config) *Client {
 	c := &Client{
-		Cfg:       cfg,
-		HostLimit: NewHostLimiter(cfg.PerHostInterval),
+		Cfg: cfg,
 	}
 	c.HTTP = &http.Client{
 		Timeout: cfg.FetchTimeout,
