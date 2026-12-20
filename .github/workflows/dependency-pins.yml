@@ -1,0 +1,41 @@
+name: dependency pins
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  update:
+    if: github.repository == 'felixZmn/Weir'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Refresh Go and CI tool pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash hack/update-pins.sh
+          if git diff --quiet; then
+            echo "pins already current"
+            exit 0
+          fi
+          git checkout -B chore/dependency-pins
+          git add go.mod .github/workflows/delivery.yml .github/workflows/codeql.yml hack/ci-versions.env
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "chore: refresh Go toolchain and CI tool pins"
+          git push -u origin chore/dependency-pins --force-with-lease
+          if gh pr list --repo "$GITHUB_REPOSITORY" --head chore/dependency-pins --state open --json number --jq '.[0].number' | grep -q .; then
+            echo "pull request already open"
+            exit 0
+          fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head chore/dependency-pins \
+            --title "chore: refresh Go toolchain and CI tool pins" \
+            --body "Weekly pin refresh for the Go toolchain and CI tools in hack/ci-versions.env. Chart and test image tags stay on the reviewed path in hack/image-pins.env."

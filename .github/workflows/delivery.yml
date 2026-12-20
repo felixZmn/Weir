@@ -17,7 +17,7 @@ permissions: {}
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -27,20 +27,41 @@ jobs:
           echo "::error::manual releases run only on refs/heads/main, not ${GITHUB_REF}"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Load CI pins
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          source hack/ci-versions.env
+          set +a
+          {
+            echo "SETUP_ENVTEST_VERSION=${SETUP_ENVTEST_VERSION}"
+            echo "CRANE_VERSION=${CRANE_VERSION}"
+            echo "KO_VERSION=${KO_VERSION}"
+            echo "HELM_VERSION=${HELM_VERSION}"
+            echo "GOVULNCHECK_VERSION=${GOVULNCHECK_VERSION}"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: "v3.16.4"
+          version: ${{ env.HELM_VERSION }}
+      - name: Check Go and image pins
+        run: go test ./hack/ci -count=1
+      - name: Vulnerability check
+        run: |
+          set -euo pipefail
+          go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+          govulncheck ./...
       - name: Install envtest and crane
         run: |
           set -euo pipefail
-          go install sigs.k8s.io/controller-runtime/tools/setup-envtest@v0.25.2
-          go install github.com/google/go-containerregistry/cmd/crane@v0.20.2
+          go install sigs.k8s.io/controller-runtime/tools/setup-envtest@${SETUP_ENVTEST_VERSION}
+          go install github.com/google/go-containerregistry/cmd/crane@${CRANE_VERSION}
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           echo "KUBEBUILDER_ASSETS=$(setup-envtest use -p path)" >> "$GITHUB_ENV"
       - name: Go tests
@@ -67,19 +88,30 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Load CI pins
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          source hack/ci-versions.env
+          set +a
+          {
+            echo "KO_VERSION=${KO_VERSION}"
+            echo "HELM_VERSION=${HELM_VERSION}"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: "v3.16.4"
+          version: ${{ env.HELM_VERSION }}
       - name: Install ko
         run: |
           set -euo pipefail
-          go install github.com/google/ko@v0.17.1
+          go install github.com/google/ko@${KO_VERSION}
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Build the operator image
         run: KO_DOCKER_REPO=ko.local ko build ./cmd --bare --push=false
@@ -116,9 +148,21 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+      - name: Load CI pins
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          source hack/ci-versions.env
+          set +a
+          {
+            echo "CRANE_VERSION=${CRANE_VERSION}"
+            echo "KO_VERSION=${KO_VERSION}"
+            echo "HELM_VERSION=${HELM_VERSION}"
+          } >> "$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - name: Decide the release
         id: plan
         env:
@@ -146,15 +190,15 @@ jobs:
       - if: steps.plan.outputs.action != 'none'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: "v3.16.4"
+          version: ${{ env.HELM_VERSION }}
       - if: steps.plan.outputs.action != 'none'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install ko and crane
         if: steps.plan.outputs.action != 'none'
         run: |
           set -euo pipefail
-          go install github.com/google/ko@v0.17.1
-          go install github.com/google/go-containerregistry/cmd/crane@v0.20.2
+          go install github.com/google/ko@${KO_VERSION}
+          go install github.com/google/go-containerregistry/cmd/crane@${CRANE_VERSION}
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Publish images, chart, tag, and release
         if: steps.plan.outputs.action != 'none'
