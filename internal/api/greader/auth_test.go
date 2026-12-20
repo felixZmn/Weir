@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestParseGoogleLoginAuth(t *testing.T) {
+func TestParseGoogleLoginAuthCandidates(t *testing.T) {
 	cases := []struct {
 		in, want, reason string
 	}{
@@ -29,7 +29,11 @@ func TestParseGoogleLoginAuth(t *testing.T) {
 		{"GoogleLogin auth=user/", "user/", ""}, // suffix empty → fall back to other candidates
 	}
 	for _, tc := range cases {
-		got, reason := parseGoogleLoginAuth(tc.in)
+		cands, _, reason := parseGoogleLoginAuthCandidates(tc.in)
+		got := ""
+		if len(cands) > 0 {
+			got = cands[0]
+		}
 		if got != tc.want || reason != tc.reason {
 			t.Fatalf("%q: got (%q,%q) want (%q,%q)", tc.in, got, reason, tc.want, tc.reason)
 		}

@@ -94,15 +94,6 @@ func authMiddleware(st sessionStore) func(http.Handler) http.Handler {
 	}
 }
 
-// parseGoogleLoginAuth keeps the primary (after last '/') token for tests/callers.
-func parseGoogleLoginAuth(h string) (token string, reason string) {
-	cands, _, reason := parseGoogleLoginAuthCandidates(h)
-	if len(cands) == 0 {
-		return "", reason
-	}
-	return cands[0], ""
-}
-
 // parseGoogleLoginAuthCandidates extracts possible session tokens from Authorization.
 // Accepts "GoogleLogin auth=<token>" and "GoogleLogin auth=<email>/<token>".
 // Never logs the secret; returns only shape metadata for diagnostics.
