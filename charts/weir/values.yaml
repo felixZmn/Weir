@@ -85,6 +85,14 @@ auth:
   # Additional issuer CIDRs (e.g. in-cluster Service IP, IPv6)
   issuerCIDRs: []
   issuerPort: 443
+  # Optional API NetworkPolicy peers for reaching the public issuer through a
+  # gateway. Include the post-DNAT listener ports, e.g.
+  # issuerEgress:
+  #   - namespace: envoy
+  #     podSelector:
+  #       app.kubernetes.io/name: envoy
+  #     ports: [80, 443, 10080, 10443]
+  issuerEgress: []
   # Optional hostAliases so pods reach issuer without hairpin NAT, e.g.
   # hostAliases: [{ ip: "10.43.x.x", hostnames: ["idp.example.com"] }]
   hostAliases: []

@@ -26,8 +26,28 @@ Required values:
 - `auth.audience` — expected access token `aud`
 - `auth.issuerCIDR` / `auth.issuerCIDRs` — when `networkPolicy.enabled`, allow egress to
   the issuer path only (do **not** use open-world `0.0.0.0/0`)
+- `auth.issuerEgress` — when `networkPolicy.enabled`, allow API egress to a gateway
+  that fronts the public issuer. Include the ports that remain after DNAT.
 
-### In-cluster IdP (recommended when the public VIP hairpins)
+### Public issuer through a gateway
+
+Keep `auth.issuer` as the public issuer URL and leave `discoveryURL` and
+`rewriteBase` empty. The API then loads discovery and JWKS over HTTPS from that
+issuer. If NetworkPolicy is enabled, allow the gateway pods and the ports that
+kube-proxy uses after DNAT:
+
+```yaml
+auth:
+  issuer: https://idp.example.com/application/o/weir/
+  audience: <client-id>
+  issuerEgress:
+    - namespace: gateway
+      podSelector:
+        app.kubernetes.io/name: gateway
+      ports: [80, 443, 10080, 10443]
+```
+
+### In-cluster IdP (when the public path is unavailable)
 
 Pods calling the cluster’s own public Ingress IP for an external IdP often
 fail (`connection refused` / hairpin NAT). Prefer discovering and fetching JWKS

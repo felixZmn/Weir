@@ -35,7 +35,7 @@ helm upgrade --install weir oci://ghcr.io/felixzmn/weir/charts/weir \
 
 Do not set `image.tag` or `api.image.tag` for that chart. The images are `ghcr.io/felixzmn/weir/operator` and `ghcr.io/felixzmn/weir/api`, and they are private, so the cluster needs a pull secret (the chart uses `regcred` by default). A checkout of `charts/weir` has the placeholder version `0.0.0-dev`, so set `image.tag` and `api.image.tag` to select a locally built image.
 
-`auth.issuer` must match the token `iss`, and `auth.audience` must match `aud`. When pods cannot reach the public identity-provider address, set `auth.discoveryURL` and `auth.rewriteBase` to the in-cluster Service. Chart details, NetworkPolicy, and database secrets: [charts/weir/README.md](charts/weir/README.md).
+`auth.issuer` must match the token `iss`, and `auth.audience` must match `aud`. The API loads discovery and JWKS from that issuer over the public HTTPS path when the pods can reach it. When NetworkPolicy is enabled, set `auth.issuerEgress` to the gateway that fronts the issuer, including the ports that remain after DNAT. When pods cannot reach the public identity-provider address, set `auth.discoveryURL` and `auth.rewriteBase` to the in-cluster Service. Chart details, NetworkPolicy, and database secrets: [charts/weir/README.md](charts/weir/README.md).
 
 Do not put database passwords or connection strings in git.
 
