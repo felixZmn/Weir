@@ -22,10 +22,7 @@ SELECT s.url,
        COUNT(i.id) AS cnt,
        MAX(i.published_at) AS newest
 FROM subscriptions s
-LEFT JOIN items i ON (
-  i.feed_id = s.feed_name
-  OR i.feed_id LIKE '%/' || s.feed_name
-  OR i.feed_id = s.normalized_url
+LEFT JOIN items i ON (`+greaderItemFeedMatch+`
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
 WHERE s.user_id = $1
@@ -56,10 +53,7 @@ func (s *Store) UserCanAccessItem(ctx context.Context, userID uuid.UUID, itemID 
 SELECT EXISTS(
   SELECT 1 FROM items i
   INNER JOIN subscriptions s ON (
-    s.user_id = $1 AND (
-      i.feed_id = s.feed_name
-      OR i.feed_id LIKE '%/' || s.feed_name
-      OR i.feed_id = s.normalized_url
+    s.user_id = $1 AND (`+greaderItemFeedMatch+`
     )
   )
   WHERE i.id = $2

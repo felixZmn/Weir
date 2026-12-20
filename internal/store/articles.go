@@ -98,9 +98,7 @@ func rebuildListQuery(userID uuid.UUID, opts ListArticlesOpts, hasCursor bool, c
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
        COALESCE(a.read, false), COALESCE(a.starred, false), fi.content_sha256
 FROM items i
-INNER JOIN subscriptions s ON (
-  i.feed_id = s.feed_name
-  OR i.feed_id LIKE '%/' || s.feed_name
+INNER JOIN subscriptions s ON (` + itemFeedMatch + `
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
 LEFT JOIN feed_icons fi ON fi.feed_id = i.feed_id AND fi.content IS NOT NULL
@@ -153,9 +151,7 @@ func (s *Store) GetArticleForUser(ctx context.Context, userID uuid.UUID, itemID 
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
        COALESCE(a.read, false), COALESCE(a.starred, false), fi.content_sha256
 FROM items i
-INNER JOIN subscriptions s ON (
-  i.feed_id = s.feed_name
-  OR i.feed_id LIKE '%/' || s.feed_name
+INNER JOIN subscriptions s ON (`+itemFeedMatch+`
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
 LEFT JOIN feed_icons fi ON fi.feed_id = i.feed_id AND fi.content IS NOT NULL
