@@ -44,10 +44,6 @@ export function selectionSearch(selection: Selection): string {
   return query ? `?${query}` : ''
 }
 
-export function shouldDropCursor(prev: Selection, next: Selection): boolean {
-  return prev.view !== next.view || prev.feed !== next.feed || prev.folder !== next.folder || prev.filter !== next.filter
-}
-
 export function activeMode(selection: Selection): SmartView {
   if (selection.feed || selection.folder) return selection.filter
   return selection.view

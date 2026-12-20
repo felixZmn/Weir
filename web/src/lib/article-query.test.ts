@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { articleQueryKey, articleQueryParams } from './article-query'
-import { parseSelection, shouldDropCursor } from './selection'
+import { parseSelection } from './selection'
 
 describe('article query', () => {
   it('sends neither flag for all', () => {
@@ -38,11 +38,5 @@ describe('article query', () => {
     expect(articleQueryKey(selection, '  hi ')).toEqual(['articles', '', 'f1', 'all', 'hi'])
     expect(articleQueryKey(selection, '   ')).toEqual(['articles', '', 'f1', 'all', ''])
     expect(articleQueryKey(selection, 'hi')).not.toEqual(articleQueryKey(selection, 'bye'))
-  })
-
-  it('drops the cursor when the source or filter changes', () => {
-    const first = parseSelection('?view=all')
-    expect(shouldDropCursor(first, parseSelection('?view=unread'))).toBe(true)
-    expect(shouldDropCursor(first, parseSelection('?view=all&article=9'))).toBe(false)
   })
 })

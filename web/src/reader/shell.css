@@ -543,16 +543,6 @@ img.feed-icon {
   margin: 0 -4px -4px;
 }
 
-.more {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  border: 0;
-  background: transparent;
-  color: #8c412e;
-  padding: 12px;
-}
-
 .article-headline {
   font-family: Georgia, 'Iowan Old Style', Palatino, serif;
   font-size: 1.75rem;

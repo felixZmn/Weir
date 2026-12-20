@@ -33,11 +33,6 @@ export type Article = {
   iconHash?: string
 }
 export type ArticlePage = { items: Article[]; nextCursor: string | null }
-export type Me = {
-  user: { id: string; sub: string; email: string | null }
-  subscriptionCount: number
-  folderCount: number
-}
 export type OpmlFeed = { url: string; title?: string; website?: string; folder?: string }
 export type OpmlPlan = { folders: string[]; feeds: OpmlFeed[] }
 export type OpmlPreview = {
@@ -108,7 +103,6 @@ function articleSearch(q: ArticleQuery): string {
 
 export const api = {
   config: () => send('/v1/config', {}, false).then((r) => read<PublicConfig>(r)),
-  me: () => send('/v1/me').then((r) => read<Me>(r)),
   folders: () => send('/v1/folders').then((r) => read<{ items: Folder[] }>(r)).then((r) => r.items),
   createFolder: (name: string) =>
     send('/v1/folders', { method: 'POST', body: JSON.stringify({ name }) }).then((r) => read<Folder>(r)),
