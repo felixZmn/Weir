@@ -19,7 +19,7 @@ export async function discovery() {
   return { config, document }
 }
 
-export async function signInThroughIssuer(page: Page, username = `reader-${Date.now()}-${Math.floor(Math.random() * 100000)}`) {
+export async function signInThroughIssuer(page: Page, username = `reader-${Date.now()}-${randomBytes(4).toString('hex')}`) {
   const { document } = await discovery()
   await page.goto('/')
   await page.getByRole('button', { name: 'Sign in' }).click()

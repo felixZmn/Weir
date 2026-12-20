@@ -30,8 +30,18 @@ func FromContext(ctx context.Context) (SessionPrincipal, bool) {
 	return p, ok
 }
 
+// sessionStore is the session lookup AuthMiddleware needs.
+type sessionStore interface {
+	GetValidGreaderSessionByAuth(ctx context.Context, auth string) (*store.GreaderSession, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (*store.User, error)
+}
+
 // AuthMiddleware validates GoogleLogin Auth header.
 func AuthMiddleware(st *store.Store) func(http.Handler) http.Handler {
+	return authMiddleware(st)
+}
+
+func authMiddleware(st sessionStore) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw := r.Header.Get("Authorization")
@@ -56,11 +66,6 @@ func AuthMiddleware(st *store.Store) func(http.Handler) http.Handler {
 				}
 			}
 			if sess == nil {
-				// Short values are safe to log (e.g. literal "null" from clients).
-				short := ""
-				if len(candidates[0]) <= 8 {
-					short = candidates[0]
-				}
 				slog.Info("greader auth rejected",
 					"reason", "session_miss",
 					"path", r.URL.Path,
@@ -68,7 +73,6 @@ func AuthMiddleware(st *store.Store) func(http.Handler) http.Handler {
 					"auth_header_present", true,
 					"auth_shape", meta,
 					"candidates", len(candidates),
-					"auth_short", short,
 				)
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return

@@ -1,6 +1,17 @@
 package greader
 
-import "testing"
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/felix/weir/internal/store"
+	"github.com/google/uuid"
+)
 
 func TestParseGoogleLoginAuth(t *testing.T) {
 	cases := []struct {
@@ -21,6 +32,46 @@ func TestParseGoogleLoginAuth(t *testing.T) {
 		got, reason := parseGoogleLoginAuth(tc.in)
 		if got != tc.want || reason != tc.reason {
 			t.Fatalf("%q: got (%q,%q) want (%q,%q)", tc.in, got, reason, tc.want, tc.reason)
+		}
+	}
+}
+
+type stubSessionStore struct{}
+
+func (stubSessionStore) GetValidGreaderSessionByAuth(context.Context, string) (*store.GreaderSession, error) {
+	return nil, nil
+}
+
+func (stubSessionStore) GetUserByID(context.Context, uuid.UUID) (*store.User, error) {
+	return nil, nil
+}
+
+func TestAuthMiddlewareDoesNotLogToken(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	handler := authMiddleware(stubSessionStore{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("unauthenticated request reached the next handler")
+	}))
+
+	secrets := []string{"shortok", "null", "very-secret-session-token-value"}
+	for _, secret := range secrets {
+		buf.Reset()
+		req := httptest.NewRequest(http.MethodGet, "/reader/api/0/token", nil)
+		req.Header.Set("Authorization", "GoogleLogin auth="+secret)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%q: status %d", secret, rec.Code)
+		}
+		logged := buf.String()
+		if strings.Contains(logged, secret) {
+			t.Fatalf("rejected token %q appeared in logs: %s", secret, logged)
+		}
+		if !strings.Contains(logged, "session_miss") {
+			t.Fatalf("expected session_miss log, got %s", logged)
 		}
 	}
 }
