@@ -39,15 +39,13 @@ func (e *StatusError) Error() string {
 type Client struct {
 	HTTP       *http.Client
 	Cfg        Config
-	HostLimit  *HostLimiter
 	AllowCIDRs []string
 	AllowHosts []string
 }
 
 func NewClient(cfg Config) *Client {
 	c := &Client{
-		Cfg:       cfg,
-		HostLimit: NewHostLimiter(cfg.PerHostInterval),
+		Cfg: cfg,
 	}
 	c.HTTP = &http.Client{
 		Timeout: cfg.FetchTimeout,
@@ -97,12 +95,13 @@ func (c *Client) Get(ctx context.Context, rawURL, etag, lastModified string) (*R
 		case strings.Contains(msg, "redirect limit"):
 			return nil, fmt.Errorf("RedirectLimit: %s", msg)
 		case strings.Contains(msg, "deadline") || strings.Contains(msg, "Timeout"):
-			return nil, fmt.Errorf("Timeout: %s", msg)
+			// Prefix stays capitalized: feed_controller.reasonFromErr matches "Timeout".
+			return nil, fmt.Errorf("%s: %s", "Timeout", msg)
 		default:
 			return nil, fmt.Errorf("FetchFailed: %s", msg)
 		}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotModified {
 		return &Result{

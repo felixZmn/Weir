@@ -27,7 +27,7 @@ func TestRewritingClientKeepsIssuerHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if gotHost != "idp.example.test" {
 		t.Fatalf("host %q", gotHost)
 	}

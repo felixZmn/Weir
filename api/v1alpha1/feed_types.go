@@ -70,7 +70,3 @@ type FeedList struct {
 	metav1.ListMeta `json:"metadata,omitempty"`
 	Items           []Feed `json:"items"`
 }
-
-func init() {
-	SchemeBuilder.Register(&Feed{}, &FeedList{})
-}

@@ -60,7 +60,7 @@ func TestFeedIconFollowAndETag(t *testing.T) {
 	}
 	icon := h.do(t, http.MethodGet, "/v1/feeds/"+name+"/icon", "icon-reader", "")
 	got, _ := io.ReadAll(icon.Body)
-	icon.Body.Close()
+	_ = icon.Body.Close()
 	if icon.StatusCode != http.StatusOK || !bytes.Equal(got, pngRaw) {
 		t.Fatalf("icon %d %d bytes type %s", icon.StatusCode, len(got), icon.Header.Get("Content-Type"))
 	}
@@ -97,7 +97,7 @@ func TestFeedIconFollowAndETag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer again.Body.Close()
+	defer func() { _ = again.Body.Close() }()
 	if again.StatusCode != http.StatusNotModified {
 		t.Fatalf("etag %d", again.StatusCode)
 	}

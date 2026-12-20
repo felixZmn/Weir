@@ -4,7 +4,6 @@ import { BooksIcon } from '@phosphor-icons/react'
 import { useDisclosure } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
-import { notifications } from '@mantine/notifications'
 import { useSearchParams } from 'react-router'
 import { ApiError, api, type Article } from '../api/client'
 import { useBreakpoint } from '../lib/breakpoints'
@@ -15,7 +14,8 @@ import { AccountMenu } from './account-menu'
 import { ArticleList } from './article-list'
 import { ArticlePane } from './article-pane'
 import { ArticleSearch } from './article-search'
-import { MutationGate, mutateArticle, removeArticle } from './article-mutations'
+import { applyArticlePatch } from './article-actions'
+import { MutationGate } from './article-mutations'
 import { LibraryNav, SmartViews } from './nav'
 import { noteStaleIcons } from './icon-refresh'
 
@@ -104,22 +104,7 @@ export function Shell() {
   }
 
   async function onChange(article: Article, patch: { read?: boolean; starred?: boolean }) {
-    const mode = activeMode(selection)
-    try {
-      const result = await mutateArticle({
-        client,
-        gate,
-        id: article.id,
-        patch,
-        confirmed: { read: article.read, starred: article.starred },
-      })
-      if (patch.starred === true) notifications.show({ message: 'Starred' })
-      if ((mode === 'unread' && result.read) || (mode === 'starred' && result.starred === false)) {
-        removeArticle(client, article.id)
-      }
-    } catch {
-      notifications.show({ color: 'red', message: 'Could not update the article' })
-    }
+    await applyArticlePatch({ client, gate, article, patch, mode: activeMode(selection) })
   }
 
   const subs = subscriptions.data ?? []

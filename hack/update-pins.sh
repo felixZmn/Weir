@@ -80,6 +80,7 @@ declare -A next=(
   [KO_VERSION]="$(latest_github google/ko)"
   [HELM_VERSION]="$(latest_github helm/helm v3.)"
   [GOVULNCHECK_VERSION]="$(latest_gomod golang.org/x/vuln)"
+  [GOLANGCI_LINT_VERSION]="$(latest_github golangci/golangci-lint v2.)"
 )
 
 tmp="$(mktemp)"

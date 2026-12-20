@@ -91,7 +91,3 @@ func withExpiry(t time.Time) func(*jwt.Claims) {
 func withIssuer(iss string) func(*jwt.Claims) {
 	return func(c *jwt.Claims) { c.Issuer = iss }
 }
-
-func withSubject(sub string) func(*jwt.Claims) {
-	return func(c *jwt.Claims) { c.Subject = sub }
-}

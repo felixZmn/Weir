@@ -53,7 +53,6 @@ var _ = Describe("FeedReconciler", func() {
 
 		r := &controller.FeedReconciler{
 			Client: k8sClient,
-			Scheme: k8sClient.Scheme(),
 			Fetch:  fc,
 			Cfg:    cfg,
 		}
@@ -117,7 +116,7 @@ var _ = Describe("FeedReconciler", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: feedName, Namespace: "default"}, feed)).To(Succeed())
-		delta := feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time)
+		delta := feed.Status.NextCheckTime.Sub(feed.Status.LastFetchTime.Time)
 		Expect(delta).To(BeNumerically(">=", 15*time.Minute-time.Second))
 		Expect(delta).To(BeNumerically("<=", 15*time.Minute+15*time.Minute/10+time.Second))
 		Expect(feed.Status.ScheduleReason).To(Equal("On the default schedule"))
@@ -555,7 +554,7 @@ func newFeedReconciler(timeout time.Duration) *controller.FeedReconciler {
 	cfg.PerHostInterval = time.Nanosecond
 	fc := fetch.NewClient(cfg)
 	fc.AllowHosts = []string{"127.0.0.1", "localhost"}
-	return &controller.FeedReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Fetch: fc, Cfg: cfg}
+	return &controller.FeedReconciler{Client: k8sClient, Fetch: fc, Cfg: cfg}
 }
 
 func forceDue(ctx context.Context, name string) {

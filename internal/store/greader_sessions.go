@@ -2,12 +2,10 @@ package store
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/felix/weir/internal/secrethash"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 const greaderAuthTTL = 14 * 24 * time.Hour // 604800s
@@ -100,20 +98,4 @@ DELETE FROM greader_edit_tokens
 WHERE session_id IN (SELECT id FROM greader_sessions WHERE credential_id = $1)
 `, credentialID)
 	return err
-}
-
-// GetGreaderSessionByID loads a session by id (any state).
-func (s *Store) GetGreaderSessionByID(ctx context.Context, id uuid.UUID) (*GreaderSession, error) {
-	var out GreaderSession
-	err := s.pool.QueryRow(ctx, `
-SELECT id, user_id, credential_id, created_at, expires_at, revoked_at
-FROM greader_sessions WHERE id = $1
-`, id).Scan(&out.ID, &out.UserID, &out.CredentialID, &out.CreatedAt, &out.ExpiresAt, &out.RevokedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
 }

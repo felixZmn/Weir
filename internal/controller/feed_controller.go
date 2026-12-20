@@ -14,7 +14,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -39,11 +38,10 @@ const feedFinalizer = "weir.rss/feed-finalizer"
 // FeedReconciler fetches feeds and persists items.
 type FeedReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
-	Store  *store.Store
-	Fetch  *fetch.Client
-	Cfg    fetch.Config
-	Gate   *fetch.Gate
+	Store *store.Store
+	Fetch *fetch.Client
+	Cfg   fetch.Config
+	Gate  *fetch.Gate
 	// IconBudget bounds icon collection. Zero uses 5 seconds.
 	IconBudget time.Duration
 	gateOnce   sync.Once
@@ -74,7 +72,8 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 				return ctrl.Result{}, err
 			}
 		}
-		return ctrl.Result{Requeue: true}, nil
+		// Rate-limited immediate requeue after adding the finalizer. RequeueAfter would delay the next pass.
+		return ctrl.Result{Requeue: true}, nil //nolint:staticcheck // Requeue still means immediate ratelimited requeue
 	}
 
 	normalized, expectName, err := urlhash.NameFromURL(feed.Spec.URL)
@@ -101,7 +100,7 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 
 	now := time.Now()
 	if feed.Status.LastFetchTime != nil && feed.Status.NextCheckTime != nil && now.Before(feed.Status.NextCheckTime.Time) {
-		gap := schedule.Format(feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time))
+		gap := schedule.Format(feed.Status.NextCheckTime.Sub(feed.Status.LastFetchTime.Time))
 		comment := feed.Status.ScheduleReason
 		if feed.Status.Schedule != gap || (comment != "" && feed.Status.ScheduleComment != comment) {
 			feed.Status.Schedule = gap
@@ -133,7 +132,7 @@ func (r *FeedReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.
 		feed.Status.ScheduleReason = schedule.ReasonSite
 		feed.Status.ScheduleComment = schedule.ReasonSite
 		if feed.Status.Schedule == "" && feed.Status.LastFetchTime != nil && feed.Status.NextCheckTime != nil {
-			feed.Status.Schedule = schedule.Format(feed.Status.NextCheckTime.Time.Sub(feed.Status.LastFetchTime.Time))
+			feed.Status.Schedule = schedule.Format(feed.Status.NextCheckTime.Sub(feed.Status.LastFetchTime.Time))
 		}
 		if err := r.patchStatus(ctx, &feed); err != nil {
 			return ctrl.Result{}, err

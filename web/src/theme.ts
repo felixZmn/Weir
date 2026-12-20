@@ -22,15 +22,10 @@ export const theme = createTheme({
   fontFamily: 'ui-sans-serif, system-ui, "Segoe UI", sans-serif',
   headings: { fontFamily: 'ui-sans-serif, system-ui, "Segoe UI", sans-serif' },
   defaultRadius: 8,
-  other: {
-    ivory: '#f6f1e7',
-    cardShadow: '0 1px 2px rgba(44, 42, 38, 0.08)',
-  },
   components: {
     Modal: { defaultProps: { radius: 8, shadow: 'xs' } },
     Drawer: { defaultProps: { radius: 8, shadow: 'xs' } },
     Menu: { defaultProps: { shadow: 'xs', radius: 8 } },
     Tooltip: { defaultProps: { radius: 8 } },
-    Paper: { defaultProps: { radius: 8 } },
   },
 })

@@ -2,13 +2,11 @@ package store
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
 	"github.com/felix/weir/internal/secrethash"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 // SyncCredentialMeta is list/get metadata (never includes plaintext secret).
@@ -67,22 +65,6 @@ FROM sync_credentials WHERE user_id = $1 ORDER BY created_at ASC
 		out = append(out, m)
 	}
 	return out, rows.Err()
-}
-
-// GetSyncCredentialMeta returns metadata for an owned credential.
-func (s *Store) GetSyncCredentialMeta(ctx context.Context, userID, id uuid.UUID) (*SyncCredentialMeta, error) {
-	var m SyncCredentialMeta
-	err := s.pool.QueryRow(ctx, `
-SELECT id, user_id, label, prefix, created_at, revoked_at
-FROM sync_credentials WHERE id = $1 AND user_id = $2
-`, id, userID).Scan(&m.ID, &m.UserID, &m.Label, &m.Prefix, &m.CreatedAt, &m.RevokedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &m, nil
 }
 
 // VerifySecretForUser finds an active credential matching plaintext for userID.

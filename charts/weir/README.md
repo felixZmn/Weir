@@ -1,4 +1,4 @@
-# Weir Helm chart (features 001 + 002 + 003)
+# Weir Helm chart
 
 Installs CRDs, operator Deployment, API Deployment/Service, RBAC,
 NetworkPolicies (operator + API), PGO `PostgresCluster`, and a post-install
@@ -18,7 +18,7 @@ restricted Pod Security, so a namespace may set
 `pod-security.kubernetes.io/enforce: restricted`. See the repository README for
 the release rules and the cosign identity.
 
-## API auth (feature 002)
+## API auth
 
 Required values:
 
@@ -56,7 +56,7 @@ deletes it. Upgrades run a Job that deletes the retired Subscription
 custom resource definition after the operator is ready. Feed ensure and
 delete failures are returned to the client as `5xx`.
 
-## Google Reader sync (feature 003)
+## Google Reader sync
 
 Point NetNewsWire/Reeder at the API Service/Ingress base URL. Users must have an
 OIDC email claim. After OIDC login, mint a sync credential:
@@ -79,17 +79,32 @@ in-cluster database.
 
 - Kubernetes cluster with PGO installed
 - Storage class (default values use `longhorn` — override `database.storageClassName`)
-- Operator image published (e.g. via `ko`) and pullable by the cluster
+- Images the cluster can pull. Published images are private, so the cluster needs
+  a pull secret (the chart uses `regcred` by default)
 
 ## Install
 
+Install a published version from the registry. Do not set `image.tag` or
+`api.image.tag` for that chart:
+
+```bash
+helm upgrade --install weir oci://ghcr.io/felixzmn/weir/charts/weir \
+  --version <version> \
+  --namespace weir --create-namespace \
+  --set auth.issuer=https://idp.example.com/application/o/weir/ \
+  --set auth.audience=<client-id>
+```
+
+A checkout of this directory has the placeholder version `0.0.0-dev`, so set
+`image.tag` and `api.image.tag` to select a locally built image:
+
 ```bash
 helm upgrade --install weir ./charts/weir \
-  --namespace weir-test --create-namespace \
-  --set image.repository=... \
-  --set image.tag=... \
-  --set api.image.repository=... \
-  --set api.image.tag=...
+  --namespace weir --create-namespace \
+  --set image.tag=<tag> \
+  --set api.image.tag=<tag> \
+  --set auth.issuer=https://idp.example.com/application/o/weir/ \
+  --set auth.audience=<client-id>
 ```
 
 Never put database passwords or DSNs into git-tracked values files.

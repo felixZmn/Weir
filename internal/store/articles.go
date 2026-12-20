@@ -98,26 +98,24 @@ func rebuildListQuery(userID uuid.UUID, opts ListArticlesOpts, hasCursor bool, c
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
        COALESCE(a.read, false), COALESCE(a.starred, false), fi.content_sha256
 FROM items i
-INNER JOIN subscriptions s ON (
-  i.feed_id = s.feed_name
-  OR i.feed_id LIKE '%/' || s.feed_name
+INNER JOIN subscriptions s ON (` + itemFeedMatch + `
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
 LEFT JOIN feed_icons fi ON fi.feed_id = i.feed_id AND fi.content IS NOT NULL
 WHERE s.user_id = $1
 `)
 	if opts.FeedName != "" {
-		b.WriteString(fmt.Sprintf(` AND (i.feed_id = $%d OR i.feed_id LIKE '%%/' || $%d)`, next, next))
+		fmt.Fprintf(&b, ` AND (i.feed_id = $%d OR i.feed_id LIKE '%%/' || $%d)`, next, next)
 		args = append(args, opts.FeedName)
 		next++
 	}
 	if opts.SubscriptionID != nil {
-		b.WriteString(fmt.Sprintf(` AND s.id = $%d`, next))
+		fmt.Fprintf(&b, ` AND s.id = $%d`, next)
 		args = append(args, *opts.SubscriptionID)
 		next++
 	}
 	if opts.FolderID != nil {
-		b.WriteString(fmt.Sprintf(` AND s.folder_id = $%d`, next))
+		fmt.Fprintf(&b, ` AND s.folder_id = $%d`, next)
 		args = append(args, *opts.FolderID)
 		next++
 	}
@@ -129,12 +127,12 @@ WHERE s.user_id = $1
 	}
 	if q := strings.TrimSpace(opts.Query); q != "" {
 		pattern := "%" + escapeILIKE(q) + "%"
-		b.WriteString(fmt.Sprintf(` AND (COALESCE(i.title, '') ILIKE $%d ESCAPE '\' OR COALESCE(i.content_html, '') ILIKE $%d ESCAPE '\')`, next, next))
+		fmt.Fprintf(&b, ` AND (COALESCE(i.title, '') ILIKE $%d ESCAPE '\' OR COALESCE(i.content_html, '') ILIKE $%d ESCAPE '\')`, next, next)
 		args = append(args, pattern)
 		next++
 	}
 	if hasCursor {
-		b.WriteString(fmt.Sprintf(` AND (COALESCE(i.published_at, to_timestamp(0)), i.id) < (COALESCE($%d::timestamptz, to_timestamp(0)), $%d)`, next, next+1))
+		fmt.Fprintf(&b, ` AND (COALESCE(i.published_at, to_timestamp(0)), i.id) < (COALESCE($%d::timestamptz, to_timestamp(0)), $%d)`, next, next+1)
 		args = append(args, cursorPub, cursorID)
 		next += 2
 	}
@@ -153,9 +151,7 @@ func (s *Store) GetArticleForUser(ctx context.Context, userID uuid.UUID, itemID 
 SELECT i.id, i.feed_id, i.title, i.link, i.published_at, i.content_html,
        COALESCE(a.read, false), COALESCE(a.starred, false), fi.content_sha256
 FROM items i
-INNER JOIN subscriptions s ON (
-  i.feed_id = s.feed_name
-  OR i.feed_id LIKE '%/' || s.feed_name
+INNER JOIN subscriptions s ON (`+itemFeedMatch+`
 )
 LEFT JOIN article_states a ON a.item_id = i.id AND a.user_id = s.user_id
 LEFT JOIN feed_icons fi ON fi.feed_id = i.feed_id AND fi.content IS NOT NULL

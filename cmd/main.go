@@ -101,7 +101,6 @@ func main() {
 
 	if err := (&controller.FeedReconciler{
 		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
 		Store:  itemStore,
 		Fetch:  fetchClient,
 		Cfg:    cfg,

@@ -20,12 +20,6 @@ type Item struct {
 	RawGUID     string
 }
 
-// ParseBody detects RSS/Atom/JSON Feed and returns items with stable keys.
-func ParseBody(body []byte) ([]Item, error) {
-	items, _, err := ParseDocument(body)
-	return items, err
-}
-
 // ParseDocument returns items and publisher hints from the same body.
 // Item parsing uses gofeed. Hints are read with encoding/xml so syndication
 // and skip lists are not dropped. A hint scan failure leaves the hints empty

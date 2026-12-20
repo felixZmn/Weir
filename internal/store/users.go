@@ -38,21 +38,6 @@ RETURNING id, oidc_sub, email, created_at, updated_at
 	return &u, nil
 }
 
-// GetByOIDCSub loads a user by subject claim.
-func (s *Store) GetByOIDCSub(ctx context.Context, sub string) (*User, error) {
-	var u User
-	err := s.pool.QueryRow(ctx, `
-SELECT id, oidc_sub, email, created_at, updated_at FROM users WHERE oidc_sub = $1
-`, sub).Scan(&u.ID, &u.OIDCSub, &u.Email, &u.CreatedAt, &u.UpdatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &u, nil
-}
-
 // GetUserByID loads a user by primary key.
 func (s *Store) GetUserByID(ctx context.Context, id uuid.UUID) (*User, error) {
 	var u User

@@ -16,7 +16,7 @@ func TestCorpusFormats(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			items, err := parse.ParseBody(b)
+			items, _, err := parse.ParseDocument(b)
 			if err != nil {
 				t.Fatal(err)
 			}

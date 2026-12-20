@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
-import { notifications } from '@mantine/notifications'
 import { ArrowSquareOutIcon, CheckIcon, CircleIcon, LinkIcon, ShareNetworkIcon, StarIcon } from '@phosphor-icons/react'
 import type { Article } from '../api/client'
 import { isExternalBlankLink, sanitizeArticleHtml } from '../lib/article-html'
 import { calendarDate, displayTitle, relativeTime } from '../lib/article-present'
+import { copyArticleLink } from './article-actions'
 import { FeedIcon } from './feed-icon'
 
 export function ArticlePane({
@@ -69,7 +69,7 @@ export function ArticlePane({
           </a>
         )}
         {article.link && (
-          <button type="button" onClick={() => void copyLink(article.link!)}>
+          <button type="button" onClick={() => void copyArticleLink(article.link!)}>
             <LinkIcon weight="regular" aria-hidden />
             Copy link
           </button>
@@ -111,13 +111,4 @@ export function ArticlePane({
 function excerptText(html: string | null): boolean {
   if (!html) return false
   return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length > 0
-}
-
-async function copyLink(link: string) {
-  try {
-    await navigator.clipboard.writeText(link)
-    notifications.show({ message: 'Link copied' })
-  } catch {
-    notifications.show({ color: 'red', message: 'Could not copy the link' })
-  }
 }

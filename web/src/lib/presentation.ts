@@ -1,26 +1,7 @@
 import { emptySelection, parseSelection, type Selection } from './selection'
 
-export const DENSITY_KEY = 'weir.reader.density'
 export const EXPANDED_KEY = 'weir.reader.expandedFolders'
 export const LAST_QUERY_KEY = 'weir.reader.lastQuery'
-
-export type Density = 'card' | 'compact'
-
-export function readDensity(storage: Storage = localStorage): Density {
-  try {
-    return storage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'card'
-  } catch {
-    return 'card'
-  }
-}
-
-export function writeDensity(density: Density, storage: Storage = localStorage) {
-  try {
-    storage.setItem(DENSITY_KEY, density)
-  } catch {
-    /* keep the in-memory choice */
-  }
-}
 
 export function readExpanded(folderIds: string[], storage: Storage = localStorage): string[] {
   try {

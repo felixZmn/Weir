@@ -1,14 +1,14 @@
-import { useEffect, useRef, type KeyboardEvent, type RefObject, type UIEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
 import { Tooltip } from '@mantine/core'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { notifications } from '@mantine/notifications'
 import { ArrowSquareOutIcon, CheckIcon, CircleIcon, LinkIcon, ShareNetworkIcon, StarIcon } from '@phosphor-icons/react'
 import { ApiError, api, type Article, type Subscription } from '../api/client'
 import { articleQueryKey, articleQueryParams } from '../lib/article-query'
 import { calendarDate, displayTitle, excerpt, relativeTime, thumbnail } from '../lib/article-present'
 import { feedLabel } from '../lib/feed-label'
 import { activeMode, type Selection } from '../lib/selection'
-import { MutationGate, mutateArticle, removeArticle } from './article-mutations'
+import { applyArticlePatch, copyArticleLink } from './article-actions'
+import { MutationGate } from './article-mutations'
 import { FeedIcon } from './feed-icon'
 
 export function ArticleList({
@@ -70,10 +70,6 @@ export function ArticleList({
     return () => observer.disconnect()
   }, [query.hasNextPage, query.isFetchingNextPage, query.isFetchNextPageError, query.fetchNextPage, scrollerRef, items.length])
 
-  function remember(event: UIEvent<HTMLDivElement>) {
-    if (scrollerRef.current) scrollerRef.current.scrollTop = event.currentTarget.scrollTop
-  }
-
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
     event.preventDefault()
@@ -85,24 +81,11 @@ export function ArticleList({
   }
 
   async function change(article: Article, patch: { read?: boolean; starred?: boolean }) {
-    try {
-      const result = await mutateArticle({
-        client,
-        gate,
-        id: article.id,
-        patch,
-        confirmed: { read: article.read, starred: article.starred },
-      })
-      if (patch.starred === true) notifications.show({ message: 'Starred' })
-      if (patch.starred === false) notifications.show({ message: 'Star removed' })
-      if ((mode === 'unread' && result.read) || (mode === 'starred' && !result.starred)) removeArticle(client, article.id)
-    } catch {
-      notifications.show({ color: 'red', message: 'Could not update the article' })
-    }
+    await applyArticlePatch({ client, gate, article, patch, mode })
   }
 
   return (
-    <div className="list-block" ref={scrollerRef} onScroll={remember} tabIndex={0} onKeyDown={onKeyDown}>
+    <div className="list-block" ref={scrollerRef} tabIndex={0} onKeyDown={onKeyDown}>
       <header className="list-header">
         <h1 className="name-line" title={sourceName}>
           {sourceName}
@@ -218,7 +201,7 @@ function ArticleRow({
           </a>
         )}
         {article.link && (
-          <button type="button" className="icon-button" aria-label="Copy link" onClick={() => void copyLink(article.link!)}>
+          <button type="button" className="icon-button" aria-label="Copy link" onClick={() => void copyArticleLink(article.link!)}>
             <LinkIcon weight="regular" aria-hidden />
           </button>
         )}
@@ -230,14 +213,5 @@ function ArticleRow({
       </div>
     </article>
   )
-}
-
-async function copyLink(link: string) {
-  try {
-    await navigator.clipboard.writeText(link)
-    notifications.show({ message: 'Link copied' })
-  } catch {
-    notifications.show({ color: 'red', message: 'Could not copy the link' })
-  }
 }
 

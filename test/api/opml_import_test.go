@@ -90,7 +90,7 @@ func TestOPMLImport(t *testing.T) {
 	var many strings.Builder
 	many.WriteString(`<opml><body>`)
 	for i := 0; i < 2001; i++ {
-		many.WriteString(fmt.Sprintf(`<outline text="F" xmlUrl="https://example.com/n-%s-%d.xml"/>`, stamp, i))
+		fmt.Fprintf(&many, `<outline text="F" xmlUrl="https://example.com/n-%s-%d.xml"/>`, stamp, i)
 	}
 	many.WriteString(`</body></opml>`)
 	tooMany := postRaw(t, h, owner, "/v1/opml/preview", "application/xml", many.String())
