@@ -53,7 +53,6 @@ var _ = Describe("FeedReconciler", func() {
 
 		r := &controller.FeedReconciler{
 			Client: k8sClient,
-			Scheme: k8sClient.Scheme(),
 			Fetch:  fc,
 			Cfg:    cfg,
 		}
@@ -555,7 +554,7 @@ func newFeedReconciler(timeout time.Duration) *controller.FeedReconciler {
 	cfg.PerHostInterval = time.Nanosecond
 	fc := fetch.NewClient(cfg)
 	fc.AllowHosts = []string{"127.0.0.1", "localhost"}
-	return &controller.FeedReconciler{Client: k8sClient, Scheme: k8sClient.Scheme(), Fetch: fc, Cfg: cfg}
+	return &controller.FeedReconciler{Client: k8sClient, Fetch: fc, Cfg: cfg}
 }
 
 func forceDue(ctx context.Context, name string) {

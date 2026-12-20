@@ -13,15 +13,8 @@ type Config struct {
 	FetchTimeout    time.Duration
 	MaxBodyBytes    int64
 	RedirectLimit   int
-	// BackoffInitial, BackoffFactor, and BackoffCap are unused.
-	// The schedule package owns the failure curve.
-	BackoffInitial  time.Duration
-	BackoffFactor   float64
-	BackoffCap      time.Duration
 	PerHostInterval time.Duration
 	MaxConcurrent   int
-	SSRFAllowCIDRs  []string
-	SSRFAllowHosts  []string
 }
 
 // Defaults returns the installation limits from the smart-fetch spec.
@@ -33,9 +26,6 @@ func Defaults() Config {
 		FetchTimeout:    30 * time.Second,
 		MaxBodyBytes:    5 << 20, // 5 MiB
 		RedirectLimit:   5,
-		BackoffInitial:  time.Minute,
-		BackoffFactor:   2,
-		BackoffCap:      time.Hour,
 		PerHostInterval: 10 * time.Second,
 		MaxConcurrent:   8,
 	}

@@ -14,7 +14,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -39,7 +38,6 @@ const feedFinalizer = "weir.rss/feed-finalizer"
 // FeedReconciler fetches feeds and persists items.
 type FeedReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
 	Store  *store.Store
 	Fetch  *fetch.Client
 	Cfg    fetch.Config

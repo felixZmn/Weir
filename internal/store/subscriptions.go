@@ -171,28 +171,6 @@ RETURNING `+subscriptionCols+`
 	return sub, nil
 }
 
-// UpdateSubscriptionWebsite sets the site htmlUrl (empty clears to NULL).
-func (s *Store) UpdateSubscriptionWebsite(ctx context.Context, userID, id uuid.UUID, website string) (*Subscription, error) {
-	website = strings.TrimSpace(website)
-	var websiteArg any
-	if website != "" {
-		websiteArg = website
-	}
-	row := s.pool.QueryRow(ctx, `
-UPDATE subscriptions SET website = $3
-WHERE id = $1 AND user_id = $2
-RETURNING `+subscriptionCols+`
-`, id, userID, websiteArg)
-	sub, err := scanSubscription(row)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return sub, nil
-}
-
 // DeleteSubscriptionByIDForUser deletes if owned; returns normalized_url of deleted row, or ("", false, nil) if not found.
 func (s *Store) DeleteSubscriptionByIDForUser(ctx context.Context, userID, id uuid.UUID) (normalizedURL string, deleted bool, err error) {
 	err = s.pool.QueryRow(ctx, `

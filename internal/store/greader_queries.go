@@ -15,19 +15,6 @@ type UnreadCountRow struct {
 	NewestPublished  *time.Time
 }
 
-// CountUnreadForUser returns unread item count across current subscriptions.
-func (s *Store) CountUnreadForUser(ctx context.Context, userID uuid.UUID) (int64, error) {
-	rows, err := s.ListUnreadCountsForUser(ctx, userID)
-	if err != nil {
-		return 0, err
-	}
-	var n int64
-	for _, r := range rows {
-		n += r.Count
-	}
-	return n, nil
-}
-
 // ListUnreadCountsForUser returns per-subscription unread counts (FeedMe syncs by feed).
 func (s *Store) ListUnreadCountsForUser(ctx context.Context, userID uuid.UUID) ([]UnreadCountRow, error) {
 	rows, err := s.pool.Query(ctx, `

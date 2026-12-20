@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
-	"fmt"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -84,13 +83,4 @@ func RandomEditToken() (string, error) {
 		pad[i] = 'Z'
 	}
 	return s + string(pad), nil
-}
-
-// MustHash panics on RNG failure (tests only).
-func MustHash(secret string) []byte {
-	h, err := Hash(secret)
-	if err != nil {
-		panic(fmt.Sprintf("hash: %v", err))
-	}
-	return h
 }
