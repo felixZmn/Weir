@@ -13,6 +13,31 @@ updates:
         update-types:
           - minor
           - patch
+    # controller-runtime v0.25 tracks Kubernetes 0.37. Kubernetes 0.38 needs
+    # controller-runtime v0.26, which is not released yet. Keep these libraries
+    # on the supported minor until that release exists, then bump them together.
+    ignore:
+      - dependency-name: k8s.io/api
+        versions: [">= 0.38.0"]
+      - dependency-name: k8s.io/apimachinery
+        versions: [">= 0.38.0"]
+      - dependency-name: k8s.io/client-go
+        versions: [">= 0.38.0"]
+      - dependency-name: sigs.k8s.io/controller-runtime
+        versions: [">= 0.26.0"]
+  - package-ecosystem: gomod
+    directory: /hack/tools
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 20
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
   - package-ecosystem: npm
     directory: /web
     schedule:

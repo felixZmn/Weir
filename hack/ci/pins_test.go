@@ -57,45 +57,82 @@ func parseEnv(t *testing.T, root, rel string) map[string]string {
 	return out
 }
 
-func goModVersion(t *testing.T, root string) string {
+func goModVersion(t *testing.T, root, rel string) string {
 	t.Helper()
-	for _, line := range strings.Split(readFile(t, root, "go.mod"), "\n") {
+	for _, line := range strings.Split(readFile(t, root, rel), "\n") {
 		if strings.HasPrefix(line, "go ") {
 			return strings.TrimSpace(strings.TrimPrefix(line, "go "))
 		}
 	}
-	t.Fatal("go directive missing")
+	t.Fatalf("%s: go directive missing", rel)
 	return ""
 }
 
-func TestWorkflowGoVersionMatchesGoMod(t *testing.T) {
+func goModRequire(t *testing.T, root, rel, module string) string {
+	t.Helper()
+	re := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(module) + `\s+(v[^\s]+)`)
+	m := re.FindStringSubmatch(readFile(t, root, rel))
+	if m == nil {
+		t.Fatalf("%s does not require %s", rel, module)
+	}
+	return m[1]
+}
+
+func minorVersion(t *testing.T, version string) string {
+	t.Helper()
+	version = strings.TrimPrefix(version, "v")
+	parts := strings.Split(version, ".")
+	if len(parts) < 2 {
+		t.Fatalf("version %q has no minor component", version)
+	}
+	return parts[0] + "." + parts[1]
+}
+
+func TestWorkflowsUseGoVersionFile(t *testing.T) {
 	root := repoRoot(t)
-	want := goModVersion(t, root)
-	re := regexp.MustCompile(`go-version:\s*"([^"]+)"`)
 	for _, rel := range []string{".github/workflows/delivery.yml", ".github/workflows/codeql.yml"} {
-		matches := re.FindAllStringSubmatch(readFile(t, root, rel), -1)
-		if len(matches) == 0 {
-			t.Fatalf("%s has no go-version pin", rel)
+		body := readFile(t, root, rel)
+		if !strings.Contains(body, "go-version-file: go.mod") {
+			t.Errorf("%s must set go-version-file: go.mod", rel)
 		}
-		for _, m := range matches {
-			if m[1] != want {
-				t.Errorf("%s go-version %s does not match go.mod %s", rel, m[1], want)
-			}
+		if strings.Contains(body, `go-version: "`) {
+			t.Errorf("%s still hardcodes go-version; use go-version-file instead", rel)
 		}
 	}
 }
 
-func TestDeliveryUsesPinnedCITools(t *testing.T) {
+func TestToolsModulePinsCITools(t *testing.T) {
 	root := repoRoot(t)
-	pins := parseEnv(t, root, "hack/ci-versions.env")
-	for _, key := range []string{"SETUP_ENVTEST_VERSION", "CRANE_VERSION", "KO_VERSION", "HELM_VERSION", "GOVULNCHECK_VERSION", "GOLANGCI_LINT_VERSION"} {
-		if pins[key] == "" {
-			t.Errorf("hack/ci-versions.env missing %s", key)
+	wantGo := goModVersion(t, root, "go.mod")
+	gotGo := goModVersion(t, root, "hack/tools/go.mod")
+	if gotGo != wantGo {
+		t.Errorf("hack/tools/go.mod go %s does not match root go.mod %s", gotGo, wantGo)
+	}
+	for _, module := range []string{
+		"sigs.k8s.io/controller-runtime/tools/setup-envtest",
+		"github.com/google/go-containerregistry",
+		"github.com/google/ko",
+		"helm.sh/helm/v3",
+		"golang.org/x/vuln",
+		"github.com/golangci/golangci-lint/v2",
+	} {
+		if goModRequire(t, root, "hack/tools/go.mod", module) == "" {
+			t.Errorf("hack/tools/go.mod missing %s", module)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(root, "hack/tools/install.sh")); err != nil {
+		t.Fatal("hack/tools/install.sh missing")
+	}
+}
+
+func TestDeliveryUsesToolsModule(t *testing.T) {
+	root := repoRoot(t)
 	delivery := readFile(t, root, ".github/workflows/delivery.yml")
-	if !strings.Contains(delivery, "hack/ci-versions.env") {
-		t.Fatal("delivery.yml must load hack/ci-versions.env")
+	if strings.Contains(delivery, "hack/ci-versions.env") {
+		t.Fatal("delivery.yml must not load hack/ci-versions.env")
+	}
+	if !strings.Contains(delivery, "hack/tools/install.sh") {
+		t.Fatal("delivery.yml must install tools with hack/tools/install.sh")
 	}
 	if !strings.Contains(delivery, "govulncheck") {
 		t.Fatal("delivery.yml must run govulncheck")
@@ -107,10 +144,38 @@ func TestDeliveryUsesPinnedCITools(t *testing.T) {
 		"setup-envtest@v",
 		"crane@v",
 		"ko@v",
+		"azure/setup-helm@",
 		`version: "v3.`,
 	} {
 		if strings.Contains(delivery, hardcoded) {
-			t.Errorf("delivery.yml still hardcodes %s; load hack/ci-versions.env instead", hardcoded)
+			t.Errorf("delivery.yml still hardcodes %s; install from hack/tools instead", hardcoded)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "hack/ci-versions.env")); err == nil {
+		t.Fatal("hack/ci-versions.env must be removed")
+	}
+	if _, err := os.Stat(filepath.Join(root, "hack/update-pins.sh")); err == nil {
+		t.Fatal("hack/update-pins.sh must be removed")
+	}
+	if _, err := os.Stat(filepath.Join(root, ".github/workflows/dependency-pins.yml")); err == nil {
+		t.Fatal(".github/workflows/dependency-pins.yml must be removed")
+	}
+}
+
+func TestKubernetesLibsMatchControllerRuntime(t *testing.T) {
+	root := repoRoot(t)
+	cr := minorVersion(t, goModRequire(t, root, "go.mod", "sigs.k8s.io/controller-runtime"))
+	wantK8s, ok := map[string]string{
+		"0.25": "0.37",
+		"0.26": "0.38",
+	}[cr]
+	if !ok {
+		t.Fatalf("no Kubernetes compatibility entry for controller-runtime %s", cr)
+	}
+	for _, module := range []string{"k8s.io/api", "k8s.io/apimachinery", "k8s.io/client-go"} {
+		got := minorVersion(t, goModRequire(t, root, "go.mod", module))
+		if got != wantK8s {
+			t.Errorf("%s %s is incompatible with controller-runtime %s; want Kubernetes %s", module, got, cr, wantK8s)
 		}
 	}
 }
