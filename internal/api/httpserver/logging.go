@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/felix/weir/internal/api/auth"
+	"github.com/felix/weir/internal/api/logsafe"
 	"github.com/google/uuid"
 )
 
@@ -23,16 +24,17 @@ func (w *statusWriter) WriteHeader(code int) {
 func RequestLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		reqID := r.Header.Get("X-Request-ID")
+		reqID := logsafe.String(r.Header.Get("X-Request-ID"))
 		if reqID == "" {
 			reqID = uuid.NewString()
 		}
+		path := logsafe.String(r.URL.Path)
 		sw := &statusWriter{ResponseWriter: w, status: 200}
 		next.ServeHTTP(sw, r)
 		attrs := []any{
 			"request_id", reqID,
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", path,
 			"status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds(),
 		}
