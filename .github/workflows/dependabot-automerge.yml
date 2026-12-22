@@ -37,7 +37,19 @@ jobs:
           fi
           if ! gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --squash --delete-branch; then
             state="$(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json state --jq .state)"
-            if [[ "$state" != "MERGED" ]]; then
+            if [[ "$state" == "MERGED" ]]; then
+              :
+            else
+              # Branch protection requires verify on an up-to-date branch. After
+              # another merge lands, this pull request is behind main and the
+              # previous verify result no longer counts. Update the branch so
+              # delivery runs again; the next successful run retries the merge.
+              merge_state="$(gh pr view "$number" --repo "$GITHUB_REPOSITORY" --json mergeStateStatus --jq .mergeStateStatus)"
+              if [[ "$merge_state" == "BEHIND" ]]; then
+                echo "pull request ${number} is behind main; updating the branch"
+                gh api --method PUT "repos/${GITHUB_REPOSITORY}/pulls/${number}/update-branch"
+                exit 0
+              fi
               exit 1
             fi
           fi
