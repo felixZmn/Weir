@@ -13,6 +13,7 @@ import (
 	weirv1a1 "github.com/felix/weir/api/v1alpha1"
 	"github.com/felix/weir/internal/api/auth"
 	"github.com/felix/weir/internal/api/feedbridge"
+	"github.com/felix/weir/internal/api/logsafe"
 	"github.com/felix/weir/internal/store"
 	"github.com/felix/weir/internal/urlhash"
 	"github.com/go-chi/chi/v5"
@@ -102,7 +103,7 @@ func (h *Subscriptions) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, _, err := h.Bridge.EnsureFeed(r.Context(), body.URL); err != nil {
-		slog.Error("feed ensure failed", "err", err, "url", body.URL)
+		slog.Error("feed ensure failed", "err", err, "url", logsafe.String(body.URL))
 		writeError(w, http.StatusInternalServerError, "feed ensure failed")
 		return
 	}
