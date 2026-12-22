@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/felix/weir/internal/api/logsafe"
 	"github.com/felix/weir/internal/store"
 	"github.com/google/uuid"
 )
@@ -46,11 +47,13 @@ func authMiddleware(st sessionStore) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw := r.Header.Get("Authorization")
 			candidates, meta, reason := parseGoogleLoginAuthCandidates(raw)
+			path := logsafe.String(r.URL.Path)
+			ua := logsafe.String(r.UserAgent())
 			if len(candidates) == 0 {
 				slog.Info("greader auth rejected",
 					"reason", reason,
-					"path", r.URL.Path,
-					"ua", r.UserAgent(),
+					"path", path,
+					"ua", ua,
 					"auth_header_present", raw != "",
 					"auth_shape", meta,
 				)
@@ -68,8 +71,8 @@ func authMiddleware(st sessionStore) func(http.Handler) http.Handler {
 			if sess == nil {
 				slog.Info("greader auth rejected",
 					"reason", "session_miss",
-					"path", r.URL.Path,
-					"ua", r.UserAgent(),
+					"path", path,
+					"ua", ua,
 					"auth_header_present", true,
 					"auth_shape", meta,
 					"candidates", len(candidates),
@@ -81,8 +84,8 @@ func authMiddleware(st sessionStore) func(http.Handler) http.Handler {
 			if err != nil || user == nil {
 				slog.Info("greader auth rejected",
 					"reason", "user_miss",
-					"path", r.URL.Path,
-					"ua", r.UserAgent(),
+					"path", path,
+					"ua", ua,
 				)
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return

@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/felix/weir/internal/api/logsafe"
 )
 
 // requireEditToken validates T for the current session; writes error response if invalid.
@@ -17,9 +19,11 @@ func (a *API) requireEditToken(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	t := strings.TrimSpace(formOrQuery(r, "T"))
+	path := logsafe.String(r.URL.Path)
+	ua := logsafe.String(r.UserAgent())
 	if t == "" {
 		slog.Info("greader edit token missing",
-			"path", r.URL.Path, "ua", r.UserAgent())
+			"path", path, "ua", ua)
 		w.Header().Set("X-Reader-Google-Bad-Token", "true")
 		http.Error(w, "Error=InvalidToken", http.StatusUnauthorized)
 		return false
@@ -29,7 +33,7 @@ func (a *API) requireEditToken(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	slog.Info("greader edit token rejected",
-		"path", r.URL.Path, "ua", r.UserAgent(), "t_len", len(t))
+		"path", path, "ua", ua, "t_len", len(t))
 	w.Header().Set("X-Reader-Google-Bad-Token", "true")
 	http.Error(w, "Error=InvalidToken", http.StatusUnauthorized)
 	return false
