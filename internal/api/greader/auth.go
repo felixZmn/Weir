@@ -47,6 +47,7 @@ func authMiddleware(st sessionStore) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw := r.Header.Get("Authorization")
 			candidates, meta, reason := parseGoogleLoginAuthCandidates(raw)
+			meta = logsafe.String(meta)
 			path := logsafe.String(r.URL.Path)
 			ua := logsafe.String(r.UserAgent())
 			if len(candidates) == 0 {

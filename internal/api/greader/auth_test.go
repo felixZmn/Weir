@@ -79,3 +79,32 @@ func TestAuthMiddlewareDoesNotLogToken(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthMiddlewareSanitizesAuthShape(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	handler := authMiddleware(stubSessionStore{})(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("unauthenticated request reached the next handler")
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/reader/api/0/token", nil)
+	req.Header.Set("Authorization", "Bearer\ninjected\rvalue")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d", rec.Code)
+	}
+	logged := buf.String()
+	if strings.ContainsAny(logged, "\n\r") && strings.Count(logged, "\n") > 1 {
+		t.Fatalf("auth_shape log still contains a forged line break: %q", logged)
+	}
+	if strings.Contains(logged, "Bearer\ninjected") || strings.Contains(logged, "injected\rvalue") {
+		t.Fatalf("raw CR/LF from Authorization appeared in logs: %q", logged)
+	}
+	if !strings.Contains(logged, "bad_scheme") {
+		t.Fatalf("expected bad_scheme log, got %s", logged)
+	}
+}
