@@ -8,7 +8,7 @@ require (
 	github.com/google/ko v0.19.2
 	golang.org/x/vuln v1.11.0
 	helm.sh/helm/v3 v3.22.2
-	sigs.k8s.io/controller-runtime/tools/setup-envtest v0.25.2
+	sigs.k8s.io/controller-runtime/tools/setup-envtest v0.25.3
 )
 
 require (
